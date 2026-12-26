@@ -1,0 +1,173 @@
+const crypto = require("crypto");
+const fs = require("fs");
+const path = require("path");
+
+const EMPTY_DB = { users: {}, config: {}, loginTokens: {}, backups: [], reports: [], antiCheatEvents: [], duels: {} };
+const BOT_TOKEN = process.env.BOT_TOKEN || "";
+const STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || "";
+
+function sendJson(res, status, value) {
+  res.status(status).setHeader("Content-Type", "application/json; charset=utf-8");
+  res.end(JSON.stringify(value));
+}
+
+function getBody(req) {
+  if (req.body && typeof req.body === "object") return req.body;
+  if (typeof req.body === "string") {
+    try { return JSON.parse(req.body); } catch { return {}; }
+  }
+  return {};
+}
+
+function timingSafeEqualText(a, b) {
+  const left = Buffer.from(String(a || ""));
+  const right = Buffer.from(String(b || ""));
+  return left.length === right.length && crypto.timingSafeEqual(left, right);
+}
+
+function verifyTelegramInitData(initData) {
+  if (!BOT_TOKEN || typeof initData !== "string" || !initData) return null;
+  const params = new URLSearchParams(initData);
+  const hash = params.get("hash");
+  const authDate = Number(params.get("auth_date"));
+  if (!hash || !Number.isFinite(authDate) || Date.now() / 1000 - authDate > 86400 || authDate > Date.now() / 1000 + 60) return null;
+  params.delete("hash");
+  const checkString = Array.from(params.entries())
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, value]) => `${key}=${value}`)
+    .join("\n");
+  const secret = crypto.createHmac("sha256", "WebAppData").update(BOT_TOKEN).digest();
+  const expected = crypto.createHmac("sha256", secret).update(checkString).digest("hex");
+  if (!timingSafeEqualText(expected, hash)) return null;
+  try {
+    const user = JSON.parse(params.get("user") || "null");
+    return user && user.id ? user : null;
+  } catch {
+    return null;
+  }
+}
+
+function signToken(payload) {
+  const key = BOT_TOKEN;
+  if (!key) throw new Error("BOT_TOKEN is not configured");
+  const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
+  const signature = crypto.createHmac("sha256", key).update(encoded).digest("base64url");
+  return `${encoded}.${signature}`;
+}
+
+function verifyToken(token) {
+  if (!BOT_TOKEN || typeof token !== "string") return null;
+  const [encoded, supplied] = token.split(".");
+  if (!encoded || !supplied) return null;
+  const expected = crypto.createHmac("sha256", BOT_TOKEN).update(encoded).digest("base64url");
+  if (!timingSafeEqualText(expected, supplied)) return null;
+  try {
+    const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    return payload.exp > Date.now() / 1000 ? payload : null;
+  } catch {
+    return null;
+  }
+}
+
+function bearerToken(req) {
+  const value = req.headers.authorization || "";
+  return value.startsWith("Bearer ") ? value.slice(7) : "";
+}
+
+function isAdminId(id) {
+  const ids = (process.env.ADMIN_IDS || "").split(",").map((value) => value.trim()).filter(Boolean);
+  return ids.includes(String(id));
+}
+
+function authenticateRequest(req) {
+  const token = verifyToken(bearerToken(req));
+  if (token) return { id: String(token.id), admin: Boolean(token.admin) };
+  const user = verifyTelegramInitData(req.headers["x-telegram-init-data"] || "");
+  return user ? { id: String(user.id), user, admin: isAdminId(user.id) } : null;
+}
+
+async function telegram(method, payload) {
+  if (!BOT_TOKEN) throw new Error("BOT_TOKEN is not configured");
+  const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, payload);
+  const result = await response.json();
+  if (!response.ok || !result.ok) throw new Error(`Telegram ${method} failed: ${result.description || response.status}`);
+  return result.result;
+}
+
+async function downloadFile(fileId) {
+  const file = await telegram("getFile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file_id: fileId }) });
+  const response = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.file_path}`);
+  if (!response.ok) throw new Error(`Telegram file download failed: ${response.status}`);
+  return response.json();
+}
+
+async function uploadDocument(document, caption) {
+  if (!STORAGE_CHAT_ID) throw new Error("STORAGE_CHAT_ID is not configured");
+  const form = new FormData();
+  form.append("chat_id", STORAGE_CHAT_ID);
+  form.append("caption", caption);
+  form.append("document", new Blob([JSON.stringify(document)], { type: "application/json" }), "imtihonpro-data.json");
+  return telegram("sendDocument", { method: "POST", body: form });
+}
+
+async function readDatabase() {
+  if (!STORAGE_CHAT_ID) throw new Error("STORAGE_CHAT_ID is not configured");
+  const chat = await telegram("getChat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: STORAGE_CHAT_ID }) });
+  const pinned = chat.pinned_message;
+  if (!pinned || !pinned.document) return JSON.parse(JSON.stringify(EMPTY_DB));
+  const saved = await downloadFile(pinned.document.file_id);
+  return {
+    ...JSON.parse(JSON.stringify(EMPTY_DB)),
+    ...saved,
+    users: saved.users || {},
+    config: saved.config || {},
+    loginTokens: saved.loginTokens || {},
+    backups: saved.backups || [],
+    reports: saved.reports || [],
+    antiCheatEvents: saved.antiCheatEvents || [],
+    duels: saved.duels || {}
+  };
+}
+
+async function writeDatabase(database) {
+  if (!STORAGE_CHAT_ID) throw new Error("STORAGE_CHAT_ID is not configured");
+  const chat = await telegram("getChat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: STORAGE_CHAT_ID }) });
+  const previous = chat.pinned_message && chat.pinned_message.message_id;
+  const message = await uploadDocument(database, "imtihonpro:active-json");
+  await telegram("pinChatMessage", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: STORAGE_CHAT_ID, message_id: message.message_id, disable_notification: true })
+  });
+  if (previous && previous !== message.message_id) {
+    try {
+      await telegram("unpinChatMessage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: STORAGE_CHAT_ID, message_id: previous }) });
+    } catch (error) {
+      console.warn("Could not unpin previous database snapshot:", error.message);
+    }
+  }
+}
+
+async function requireAdmin(req, res) {
+  const identity = authenticateRequest(req);
+  if (!identity || !identity.admin || !isAdminId(identity.id)) {
+    sendJson(res, 403, { ok: false });
+    return null;
+  }
+  return identity;
+}
+
+function staticConfig() {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "config.json"), "utf8"));
+  } catch (error) {
+    console.error("Could not read data/config.json:", error.message);
+    return {};
+  }
+}
+
+module.exports = {
+  EMPTY_DB, sendJson, getBody, verifyTelegramInitData, signToken, verifyToken,
+  bearerToken, isAdminId, authenticateRequest, telegram, readDatabase,
+  writeDatabase, uploadDocument, downloadFile, requireAdmin, staticConfig
+};

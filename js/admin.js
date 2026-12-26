@@ -14,6 +14,29 @@
     users: "Foydalanuvchilar, Anti-Cheat va Promo-kodlar",
     settings: "Tizim sozlamalari va Backup"
   };
+  let serverAdminData = { users: 0, certificates: 0, subjects: {}, recentResults: [], backups: [] };
+
+  async function adminHeaders() {
+    const token = sessionStorage.getItem("ip_admin_token") || "";
+    const response = await fetch("./api/admin-auth", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+      body: "{}"
+    });
+    if (!response.ok) throw new Error(`Admin session refresh failed (${response.status})`);
+    const result = await response.json();
+    sessionStorage.setItem("ip_admin_token", result.token);
+    return { Authorization: `Bearer ${result.token}` };
+  }
+
+  async function loadAdminData() {
+    const response = await fetch("./api/admin-data", {
+      headers: await adminHeaders(),
+      cache: "no-store"
+    });
+    if (!response.ok) throw new Error(`Admin data request failed (${response.status})`);
+    serverAdminData = await response.json();
+  }
 
   function toast(msg) {
     const c = document.getElementById("toast-container");
@@ -55,29 +78,24 @@
   function renderOverview(wrap) {
     const state = Store.getState();
     const cfg = Store.getConfig();
-    const totalCerts = state.certificates.length;
-    const openReports = state.reports.filter((r) => r.status === "open").length;
-    const flags = state.antiCheatFlags.length;
-    const customQ = state.adminQuestions.length;
-
-    const bars = [
-      { name: "Matematika", pct: 84 },
-      { name: "Ingliz tili", pct: 72 },
-      { name: "Ona tili", pct: 64 },
-      { name: "Informatika", pct: 58 },
-      { name: "Fizika", pct: 49 }
-    ];
+    const openReports = (state.reports || []).filter((r) => r.status === "open").length;
+    const flags = (state.antiCheatFlags || []).length;
+    const customQ = (state.adminQuestions || []).length;
+    const subjectRows = Object.entries(serverAdminData.subjects || {})
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 5);
+    const totalSubjectTests = subjectRows.reduce((total, [, count]) => total + count, 0);
 
     wrap.innerHTML = `
       <div class="admin-kpi-grid">
         <div class="card-sm">
           <div class="text-xs text-muted">Faol foydalanuvchilar</div>
-          <div class="font-display font-bold text-2xl text-primary mt-1">1,428</div>
-          <div class="text-xs text-success mt-1">+12% bu hafta</div>
+          <div class="font-display font-bold text-2xl text-primary mt-1">${serverAdminData.users || 0}</div>
+          <div class="text-xs text-muted mt-1">Jami ro'yxatdan o'tgan</div>
         </div>
         <div class="card-sm">
           <div class="text-xs text-muted">Berilgan sertifikatlar</div>
-          <div class="font-display font-bold text-2xl text-success mt-1">${totalCerts}</div>
+          <div class="font-display font-bold text-2xl text-success mt-1">${serverAdminData.certificates || 0}</div>
           <div class="text-xs text-muted mt-1">QR tasdiqlangan</div>
         </div>
         <div class="card-sm">
@@ -95,13 +113,15 @@
       <div class="admin-2col flex-col gap-4">
         <div class="card flex-col gap-3">
           <h2 class="text-base font-bold">Eng mashhur fanlar (haftalik ulush)</h2>
-          ${bars.map((b) => `
+          ${subjectRows.length ? subjectRows.map(([name, count]) => {
+            const pct = Math.round((count / Math.max(1, totalSubjectTests)) * 100);
+            return `
             <div class="bar-row">
-              <span style="width:110px;font-weight:500;">${b.name}</span>
-              <div class="bar-track"><div class="bar-fill" style="width:${b.pct}%"></div></div>
-              <strong style="width:36px;text-align:right;">${b.pct}%</strong>
+              <span style="width:110px;font-weight:500;">${esc(name)}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+              <strong style="width:36px;text-align:right;">${pct}%</strong>
             </div>
-          `).join("")}
+          `; }).join("") : `<p class="text-xs text-muted">Hali haqiqiy natijalar yo'q.</p>`}
         </div>
 
         <div class="card flex-col gap-3">
@@ -122,9 +142,9 @@
           <table class="admin-table">
             <thead><tr><th>ID</th><th>Fan</th><th>Natija</th><th>Daraja</th><th>Sana</th></tr></thead>
             <tbody>
-              ${(state.quizHistory.length ? state.quizHistory.slice(0, 6) : [{ id: "IP-2026-84921", subject: "Matematika", percent: 92, grade: "A+", date: "2026-12-20" }]).map((h) => `
-                <tr><td><code>${esc(h.id)}</code></td><td>${esc(h.subject)}</td><td>${h.percent}%</td><td><span class="pill pill-success">${esc(h.grade)}</span></td><td>${esc(h.date)}</td></tr>
-              `).join("")}
+              ${(serverAdminData.recentResults || []).slice(0, 6).map((h) => `
+                <tr><td><code>${esc(h.id || "")}</code></td><td>${esc(h.subject || "")}</td><td>${Number(h.percent || 0)}%</td><td><span class="pill pill-success">${esc(h.grade || "")}</span></td><td>${esc(h.date || "")}</td></tr>
+              `).join("") || `<tr><td colspan="5" class="text-muted">Hali test natijalari yo'q.</td></tr>`}
             </tbody>
           </table>
         </div>
@@ -173,10 +193,9 @@
       </div>
     `;
 
-    document.getElementById("ai-flag").addEventListener("change", (e) => {
+    document.getElementById("ai-flag").addEventListener("change", async (e) => {
       cfg.featureFlags.aiAutoTests = e.target.checked;
-      Store.updateConfig(cfg);
-      toast("AI Avto-test holati saqlandi!");
+      if (await Store.updateConfig(cfg)) toast("AI Avto-test holati saqlandi!");
     });
     document.getElementById("btn-approve-ai").addEventListener("click", () => {
       Store.getState().adminQuestions.unshift({
@@ -331,6 +350,7 @@
 
   function renderAds(wrap) {
     const cfg = Store.getConfig();
+    const landingAd = cfg.ad || {};
     wrap.innerHTML = `
       <div class="admin-2col flex-col gap-4">
         <div class="card flex-col gap-3">
@@ -372,6 +392,17 @@
           <div id="prev-btn" class="tg-preview-btn">Qatnashish 🚀</div>
         </div>
       </div>
+      <div class="card flex-col gap-3">
+        <h2 class="text-base font-bold">Bosh sahifa reklamasi</h2>
+        <label class="setting-row"><span>Faol</span><input id="landing-ad-active" type="checkbox" ${landingAd.active ? "checked" : ""} /></label>
+        <div class="stats-grid-2">
+          <div class="field"><label for="landing-ad-type">Media turi</label><select id="landing-ad-type" class="select"><option value="image" ${landingAd.type === "image" ? "selected" : ""}>Rasm</option><option value="video" ${landingAd.type === "video" ? "selected" : ""}>Video</option></select></div>
+          <div class="field"><label for="landing-ad-ratio">Nisbat</label><select id="landing-ad-ratio" class="select"><option value="16:9" ${landingAd.aspectRatio !== "9:16" ? "selected" : ""}>16:9</option><option value="9:16" ${landingAd.aspectRatio === "9:16" ? "selected" : ""}>9:16</option></select></div>
+        </div>
+        <div class="field"><label for="landing-ad-media">HTTPS media URL</label><input id="landing-ad-media" class="input" type="url" value="${esc(landingAd.mediaUrl || "")}" placeholder="https://..." /></div>
+        <div class="field"><label for="landing-ad-link">Ixtiyoriy bosiladigan URL</label><input id="landing-ad-link" class="input" type="url" value="${esc(landingAd.url || "")}" placeholder="https://..." /></div>
+        <button id="btn-save-landing-ad" type="button" class="btn btn-primary btn-pill btn-sm" style="align-self:flex-start;">Reklamani saqlash</button>
+      </div>
     `;
 
     const syncPrev = () => {
@@ -381,15 +412,31 @@
     };
     ["ad-title", "ad-text", "ad-btn-text"].forEach((id) => document.getElementById(id).addEventListener("input", syncPrev));
 
-    document.getElementById("btn-push-site").addEventListener("click", () => {
+    document.getElementById("btn-push-site").addEventListener("click", async () => {
       const title = document.getElementById("ad-title").value.trim();
       const text = document.getElementById("ad-text").value.trim();
       const buttonText = document.getElementById("ad-btn-text").value.trim();
       const url = document.getElementById("ad-btn-url").value.trim();
       cfg.banner = { enabled: true, text: `${title} — ${text}`, buttonText, url };
       cfg.notifications.unshift({ id: "n-" + Date.now(), title, text, time: "Hozir", url });
-      Store.updateConfig(cfg);
-      toast("Banner va bildirishnomalar yangilandi!");
+      if (await Store.updateConfig(cfg)) toast("Banner va bildirishnomalar yangilandi!");
+    });
+
+    document.getElementById("btn-save-landing-ad").addEventListener("click", async () => {
+      const mediaUrl = document.getElementById("landing-ad-media").value.trim();
+      const url = document.getElementById("landing-ad-link").value.trim();
+      const validHttps = (value) => !value || /^https:\/\//i.test(value);
+      if (!validHttps(mediaUrl) || !validHttps(url) || (document.getElementById("landing-ad-active").checked && !mediaUrl)) {
+        return toast("HTTPS media URL va ixtiyoriy havolani tekshiring.");
+      }
+      cfg.ad = {
+        active: document.getElementById("landing-ad-active").checked,
+        type: document.getElementById("landing-ad-type").value,
+        aspectRatio: document.getElementById("landing-ad-ratio").value,
+        mediaUrl,
+        url
+      };
+      if (await Store.updateConfig(cfg)) toast("Bosh sahifa reklamasi saqlandi.");
     });
 
     document.getElementById("btn-copy-bot-ad").addEventListener("click", () => {
@@ -446,23 +493,23 @@
       const f = e.target.files && e.target.files[0];
       if (!f) return;
       const reader = new FileReader();
-      reader.onload = () => {
+      reader.onload = async () => {
         cfg.signatureDataUrl = reader.result;
-        Store.updateConfig(cfg);
-        toast("Imzo yuklandi!");
-        renderCerts(wrap);
+        if (await Store.updateConfig(cfg)) {
+          toast("Imzo yuklandi!");
+          renderCerts(wrap);
+        }
       };
       reader.readAsDataURL(f);
     });
 
-    document.getElementById("btn-save-sig").addEventListener("click", () => {
+    document.getElementById("btn-save-sig").addEventListener("click", async () => {
       cfg.signatureName = document.getElementById("sig-name").value.trim();
-      Store.updateConfig(cfg);
-      toast("Saqlandi!");
+      if (await Store.updateConfig(cfg)) toast("Saqlandi!");
     });
 
     wrap.querySelectorAll("[data-toggle-rev]").forEach((b) => {
-      b.addEventListener("click", () => {
+      b.addEventListener("click", async () => {
         const id = b.getAttribute("data-toggle-rev");
         const cert = state.certificates.find((c) => c.id === id);
         cfg.revokedCerts = cfg.revokedCerts || [];
@@ -473,7 +520,7 @@
           cfg.revokedCerts.push(id);
           if (cert) cert.revoked = true;
         }
-        Store.updateConfig(cfg);
+        if (!await Store.updateConfig(cfg)) return;
         Store.saveState();
         renderCerts(wrap);
       });
@@ -518,21 +565,21 @@
       </div>
     `;
 
-    document.getElementById("btn-add-promo").addEventListener("click", () => {
+    document.getElementById("btn-add-promo").addEventListener("click", async () => {
       const code = document.getElementById("new-promo-code").value.trim().toUpperCase();
       const xp = Number(document.getElementById("new-promo-xp").value) || 100;
       if (!code) return;
       cfg.promoCodes = cfg.promoCodes || [];
       cfg.promoCodes.push({ code, xp, active: true });
-      Store.updateConfig(cfg);
+      if (!await Store.updateConfig(cfg)) return;
       toast("Promo-kod qo'shildi!");
       renderUsers(wrap);
     });
 
     wrap.querySelectorAll("[data-del-promo]").forEach((b) => {
-      b.addEventListener("click", () => {
+      b.addEventListener("click", async () => {
         cfg.promoCodes.splice(Number(b.getAttribute("data-del-promo")), 1);
-        Store.updateConfig(cfg);
+        if (!await Store.updateConfig(cfg)) return;
         renderUsers(wrap);
       });
     });
@@ -562,23 +609,43 @@
       </div>
 
       <div class="card flex-col gap-3">
-        <h2 class="text-base font-bold">Backup & GitHub Sinxronizatsiya</h2>
-        <p class="text-xs text-secondary"><code>data/config.json</code> faylini yuklab olib GitHub repository ga commit qiling — barcha o'quvchilarda darhol yangilanadi!</p>
+        <h2 class="text-base font-bold">Zaxira nusxa va sozlamalar</h2>
+        <p class="text-xs text-secondary">Ma'lumotlar har kuni shaxsiy Telegram kanaliga zaxiralanadi.</p>
         <div class="flex flex-wrap gap-2">
           <button id="btn-export-cfg" type="button" class="btn btn-primary btn-pill">⬇ config.json yuklab olish</button>
           <button id="btn-reset-cfg" type="button" class="btn btn-secondary btn-pill">Standart holatga qaytarish</button>
+          <button id="btn-restore-backup" type="button" class="btn btn-danger btn-pill" ${serverAdminData.backups && serverAdminData.backups.length ? "" : "disabled"}>Oxirgi zaxirani tiklash</button>
         </div>
+        <p class="text-xs text-muted">${serverAdminData.backups && serverAdminData.backups.length ? `Oxirgi zaxira: ${esc(serverAdminData.backups[0].createdAt)}` : "Zaxira nusxasi mavjud emas."}</p>
       </div>
     `;
 
-    document.getElementById("flag-maint").addEventListener("change", (e) => { cfg.maintenanceMode = e.target.checked; Store.updateConfig(cfg); toast("Saqlandi!"); });
-    document.getElementById("flag-duels").addEventListener("change", (e) => { cfg.featureFlags.duels = e.target.checked; Store.updateConfig(cfg); toast("Saqlandi!"); });
-    document.getElementById("flag-certs").addEventListener("change", (e) => { cfg.featureFlags.certificates = e.target.checked; Store.updateConfig(cfg); toast("Saqlandi!"); });
-    document.getElementById("flag-banner").addEventListener("change", (e) => { cfg.banner.enabled = e.target.checked; Store.updateConfig(cfg); toast("Saqlandi!"); });
+    document.getElementById("flag-maint").addEventListener("change", async (e) => { cfg.maintenanceMode = e.target.checked; if (await Store.updateConfig(cfg)) toast("Saqlandi!"); });
+    document.getElementById("flag-duels").addEventListener("change", async (e) => { cfg.featureFlags.duels = e.target.checked; if (await Store.updateConfig(cfg)) toast("Saqlandi!"); });
+    document.getElementById("flag-certs").addEventListener("change", async (e) => { cfg.featureFlags.certificates = e.target.checked; if (await Store.updateConfig(cfg)) toast("Saqlandi!"); });
+    document.getElementById("flag-banner").addEventListener("change", async (e) => { cfg.banner.enabled = e.target.checked; if (await Store.updateConfig(cfg)) toast("Saqlandi!"); });
     document.getElementById("btn-export-cfg").addEventListener("click", () => { downloadJson("config.json", cfg); toast("config.json yuklab olindi!"); });
     document.getElementById("btn-reset-cfg").addEventListener("click", () => {
       localStorage.removeItem("imtihonpro_admin_config");
       location.reload();
+    });
+    document.getElementById("btn-restore-backup").addEventListener("click", async () => {
+      const latest = serverAdminData.backups && serverAdminData.backups[0];
+      if (!latest || !window.confirm("Eng so'nggi zaxiradan tiklaysizmi? Joriy ma'lumotlar almashtiriladi.")) return;
+      try {
+        const response = await fetch("./api/admin-restore", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...await adminHeaders() },
+          body: JSON.stringify({ backupId: latest.id })
+        });
+        if (!response.ok) return toast("Zaxirani tiklab bo'lmadi.");
+        toast("Zaxira muvaffaqiyatli tiklandi.");
+        await loadAdminData();
+        switchTab("settings");
+      } catch (error) {
+        console.error("Backup restore request failed:", error);
+        toast("Zaxirani tiklab bo'lmadi.");
+      }
     });
   }
 
@@ -586,6 +653,12 @@
     const theme = localStorage.getItem("ip_theme") || "light";
     document.documentElement.setAttribute("data-theme", theme);
     await Store.loadConfig();
+    try {
+      await loadAdminData();
+    } catch (error) {
+      console.error("Could not load admin data:", error);
+      toast("Boshqaruv ma'lumotlarini yuklab bo'lmadi.");
+    }
 
     document.querySelectorAll("[data-admin-tab]").forEach((btn) => {
       btn.addEventListener("click", () => switchTab(btn.getAttribute("data-admin-tab")));

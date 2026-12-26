@@ -2,7 +2,7 @@
    ImtihonPro — Pure HTML5 Canvas Certificate Generator & QR Verification
    3 Templates: "Rasmiy Klassik", "Zamonaviy Minimalist", "Premium Oltin"
    2 Layouts: Landscape (A4) & Vertical Story (9:16)
-   Zero server cost | Zero external libraries
+   Zero fake certificates | Server & GitHub verification
    ========================================================================== */
 (function () {
   const TEMPLATES = {
@@ -66,28 +66,31 @@
       };
       return draft;
     }
+    const source = state.lastResult || state.certificates[0];
+    if (!source) {
+      draft = null;
+      return null;
+    }
     if (!draft) {
-      const last = state.lastResult || state.certificates[0];
       draft = {
-        id: (last && last.id) || "IP-2026-" + Math.floor(10000 + Math.random() * 89999),
+        id: source.id,
         name: state.profile.name,
         status: Store.getRoleLabel(),
-        subjectId: (last && last.subjectId) || "matematika",
-        subjectName: (last && last.subjectName) || "Matematika",
-        percent: (last && last.percent) || 92,
-        correct: (last && last.correct) || 23,
-        total: (last && last.total) || 25,
-        grade: (last && last.grade) || "A+",
-        date: (last && last.date) || new Date().toISOString().slice(0, 10),
-        template: "classic",
-        layout: "landscape",
+        subjectId: source.subjectId,
+        subjectName: source.subjectName,
+        percent: source.percent,
+        correct: source.correct,
+        total: source.total,
+        grade: source.grade,
+        date: source.date,
+        template: source.template || "classic",
+        layout: source.layout || "landscape",
         photoDataUrl: state.profile.photoDataUrl || ""
       };
     }
     return draft;
   }
 
-  // Deterministic lightweight visual QR-style verification matrix (encodes verify ID hash)
   function drawQrMatrix(ctx, text, x, y, size, darkColor, lightColor) {
     const modules = 21;
     const cell = size / modules;
@@ -107,7 +110,6 @@
     drawFinder(0, modules - 7);
     drawFinder(modules - 7, 0);
 
-    // Deterministic hash stream from verification URL
     let seed = 2166136261;
     for (let i = 0; i < text.length; i++) {
       seed ^= text.charCodeAt(i);
@@ -163,15 +165,30 @@
     return new Promise((resolve) => {
       if (!src) return resolve(null);
       const img = new Image();
+      if (!src.startsWith("data:")) img.crossOrigin = "anonymous";
       img.onload = () => resolve(img);
       img.onerror = () => resolve(null);
       img.src = src;
     });
   }
 
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
   async function drawCertificate(canvas, certData) {
-    if (!canvas) return;
-    const d = certData || ensureDraft();
+    if (!canvas || !certData) return;
+    const d = certData;
     const tpl = TEMPLATES[d.template] || TEMPLATES.classic;
     const isStory = d.layout === "story";
     const W = isStory ? 1080 : 1400;
@@ -180,14 +197,12 @@
     canvas.height = H;
     const ctx = canvas.getContext("2d");
 
-    // Background gradient
     const grad = ctx.createLinearGradient(0, 0, W, H);
     grad.addColorStop(0, tpl.bg);
     grad.addColorStop(1, tpl.bg2);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    // Subtle decorative corner glow
     ctx.save();
     ctx.fillStyle = tpl.accent;
     ctx.globalAlpha = d.template === "gold" ? 0.08 : 0.05;
@@ -199,7 +214,6 @@
     ctx.fill();
     ctx.restore();
 
-    // Outer & inner frames
     const pad = isStory ? 48 : 36;
     ctx.strokeStyle = tpl.border;
     ctx.lineWidth = d.template === "minimal" ? 3 : 8;
@@ -213,7 +227,6 @@
 
     const cx = W / 2;
 
-    // Header Logo & Title
     ctx.textAlign = "center";
     ctx.fillStyle = tpl.accent;
     ctx.font = `700 ${isStory ? 42 : 30}px "Plus Jakarta Sans", sans-serif`;
@@ -227,7 +240,6 @@
     ctx.font = `700 ${isStory ? 84 : 64}px "Plus Jakarta Sans", sans-serif`;
     ctx.fillText("SERTIFIKAT", cx, isStory ? 360 : 250);
 
-    // Avatar Photo or Initials Monogram Circle
     const avR = isStory ? 120 : 72;
     const avY = isStory ? 560 : 370;
     const photoImg = await loadImage(d.photoDataUrl);
@@ -256,7 +268,6 @@
     ctx.arc(cx, avY, avR + 3, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Student Name & Status
     ctx.textBaseline = "alphabetic";
     ctx.fillStyle = tpl.muted;
     ctx.font = `500 ${isStory ? 28 : 20}px "Inter", sans-serif`;
@@ -266,7 +277,6 @@
     ctx.font = `700 ${isStory ? 62 : 50}px "Plus Jakarta Sans", sans-serif`;
     ctx.fillText(d.name || "O'quvchi", cx, isStory ? 845 : 560);
 
-    // Decorative underline
     ctx.strokeStyle = tpl.accent;
     ctx.lineWidth = 3;
     ctx.beginPath();
@@ -278,7 +288,6 @@
     ctx.font = `600 ${isStory ? 30 : 22}px "Inter", sans-serif`;
     ctx.fillText(d.status || "", cx, isStory ? 928 : 622);
 
-    // Subject & Result Pill
     const boxW = isStory ? 780 : 760;
     const boxH = isStory ? 200 : 120;
     const boxY = isStory ? 1020 : 660;
@@ -299,7 +308,6 @@
       ctx.fillText(`Natija: ${d.percent}%  (${d.correct || 0}/${d.total || 0})  ·  Daraja: ${d.grade}`, cx, boxY + 94);
     }
 
-    // Footer: QR Code (left), Official Seal (center), Signature (right)
     const verifyUrl = `${location.origin}${location.pathname}?verify=${encodeURIComponent(d.id)}`;
     const qrSize = isStory ? 180 : 124;
     const qrX = isStory ? 130 : 110;
@@ -312,17 +320,19 @@
     ctx.font = `400 ${isStory ? 18 : 13}px "Inter", sans-serif`;
     ctx.fillText("QR orqali tekshiring", qrX, footerY + qrSize / 2 + 52);
 
-    // Official Seal
     drawOfficialSeal(ctx, cx, footerY, isStory ? 95 : 64, tpl.accent);
 
-    // Admin Custom Handwritten Signature PNG
+    // Admin Custom Handwritten Signature PNG (loaded from backend media proxy or config)
     const cfg = Store.getConfig();
-    const sigImg = await loadImage(cfg.signatureDataUrl);
+    const api = Store.getApiBase();
+    const sigSrc = cfg.signatureUrl
+      ? (cfg.signatureUrl.startsWith("/") && api ? api + cfg.signatureUrl : cfg.signatureUrl)
+      : (cfg.signatureFileId && api ? `${api}/api/media/${encodeURIComponent(cfg.signatureFileId)}` : "");
+    const sigImg = await loadImage(sigSrc);
     const sigX = isStory ? W - 130 - 240 : W - 110 - 240;
     if (sigImg) {
       ctx.drawImage(sigImg, sigX, footerY - 65, 220, 75);
     } else {
-      // Crisp stylized placeholder signature stroke
       ctx.save();
       ctx.strokeStyle = tpl.accent;
       ctx.lineWidth = 3;
@@ -348,7 +358,6 @@
     ctx.font = `400 ${isStory ? 18 : 13}px "Inter", sans-serif`;
     ctx.fillText("Sana: " + d.date, sigX + 115, footerY + 60);
 
-    // Subtle revoked watermark if revoked
     const isRevoked = d.revoked || (cfg.revokedCerts || []).includes(d.id);
     if (isRevoked) {
       ctx.save();
@@ -362,25 +371,12 @@
     }
   }
 
-  function roundRect(ctx, x, y, w, h, r) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
-  }
-
   function saveDraftToCertificates() {
+    if (!draft) return;
     const state = Store.getState();
     const idx = state.certificates.findIndex((c) => c.id === draft.id);
     const record = { ...draft };
-    delete record.photoDataUrl; // keep localStorage tiny!
+    delete record.photoDataUrl;
     if (idx >= 0) state.certificates[idx] = record;
     else state.certificates.unshift(record);
     Store.saveState();
@@ -392,64 +388,74 @@
     const wrap = document.getElementById("cert-form-content");
     if (!wrap) return;
 
+    if (!d) {
+      wrap.innerHTML = `
+        <div class="card flex-col items-center gap-3 text-center">
+          <div style="font-size:40px;">🎓</div>
+          <h2 class="text-lg font-bold">${App.escapeHtml(t("cert_title"))}</h2>
+          <p class="text-sm text-secondary">${App.escapeHtml(t("cert_need_test"))}</p>
+          <button type="button" class="btn btn-primary btn-pill" data-nav="catalog">${App.escapeHtml(t("nav_subjects"))} →</button>
+        </div>
+      `;
+      return;
+    }
+
     wrap.innerHTML = `
       <div class="cert-form-grid flex-col gap-4">
-        <!-- Live Preview -->
         <div class="card flex-col gap-3">
           <div class="flex items-center justify-between gap-2 flex-wrap">
-            <h2 class="text-base font-semibold">${t("cert_live_preview")}</h2>
+            <h2 class="text-base font-semibold">${App.escapeHtml(t("cert_live_preview"))}</h2>
             <div class="flex gap-2">
-              <button type="button" class="tab-btn js-cert-layout ${d.layout === "landscape" ? "active" : ""}" data-layout="landscape">${t("layout_landscape")}</button>
-              <button type="button" class="tab-btn js-cert-layout ${d.layout === "story" ? "active" : ""}" data-layout="story">${t("layout_story")}</button>
+              <button type="button" class="tab-btn js-cert-layout ${d.layout === "landscape" ? "active" : ""}" data-layout="landscape">${App.escapeHtml(t("layout_landscape"))}</button>
+              <button type="button" class="tab-btn js-cert-layout ${d.layout === "story" ? "active" : ""}" data-layout="story">${App.escapeHtml(t("layout_story"))}</button>
             </div>
           </div>
           <div class="cert-canvas-wrap">
             <canvas id="cert-canvas"></canvas>
           </div>
           <div class="flex flex-wrap gap-2 no-print">
-            <button id="btn-cert-png" type="button" class="btn btn-primary btn-pill">⬇ ${t("download_png")}</button>
-            <button id="btn-cert-pdf" type="button" class="btn btn-secondary btn-pill">🖨 ${t("download_pdf")}</button>
-            <button id="btn-cert-tg" type="button" class="btn btn-soft btn-pill">✈ ${t("send_to_tg")}</button>
+            <button id="btn-cert-png" type="button" class="btn btn-primary btn-pill">⬇ ${App.escapeHtml(t("download_png"))}</button>
+            <button id="btn-cert-pdf" type="button" class="btn btn-secondary btn-pill">🖨 ${App.escapeHtml(t("download_pdf"))}</button>
+            <button id="btn-cert-tg" type="button" class="btn btn-soft btn-pill">✈ ${App.escapeHtml(t("send_to_tg"))}</button>
           </div>
         </div>
 
-        <!-- Form Controls -->
         <div class="card flex-col gap-4 no-print">
           <div class="flex-col gap-2">
-            <h3 class="text-base font-semibold">${t("cert_template_style")}</h3>
+            <h3 class="text-base font-semibold">${App.escapeHtml(t("cert_template_style"))}</h3>
             <div class="template-grid">
               ${Object.values(TEMPLATES).map((tpl) => `
                 <button type="button" class="template-card js-cert-tpl ${d.template === tpl.id ? "selected" : ""}" data-tpl="${tpl.id}">
                   <div class="template-swatch" style="background:${tpl.swatch};border:2px solid ${tpl.swatchBorder};color:${tpl.text};">Aa</div>
-                  <span class="text-xs font-semibold">${t(tpl.nameKey)}</span>
+                  <span class="text-xs font-semibold">${App.escapeHtml(t(tpl.nameKey))}</span>
                 </button>
               `).join("")}
             </div>
           </div>
 
           <div class="field">
-            <label for="cert-name-input">${t("your_name")}</label>
+            <label for="cert-name-input">${App.escapeHtml(t("your_name"))}</label>
             <input id="cert-name-input" type="text" class="input" value="${App.escapeHtml(d.name)}" />
           </div>
 
           <div class="field">
-            <label for="cert-status-input">${t("who_are_you")}</label>
+            <label for="cert-status-input">${App.escapeHtml(t("who_are_you"))}</label>
             <input id="cert-status-input" type="text" class="input" value="${App.escapeHtml(d.status)}" />
           </div>
 
           <div class="field">
-            <label for="cert-subject-select">${t("subject_label")}</label>
+            <label for="cert-subject-select">${App.escapeHtml(t("subject_label"))}</label>
             <select id="cert-subject-select" class="select">
-              ${Store.SUBJECTS.map((s) => `<option value="${s.id}" ${d.subjectId === s.id ? "selected" : ""}>${t(s.key)}</option>`).join("")}
+              ${Store.SUBJECTS.map((s) => `<option value="${s.id}" ${d.subjectId === s.id ? "selected" : ""}>${App.escapeHtml(t(s.key))}</option>`).join("")}
             </select>
           </div>
 
           <div class="field">
-            <label for="cert-photo-input">${t("cert_photo")}</label>
+            <label for="cert-photo-input">${App.escapeHtml(t("cert_photo"))}</label>
             <input id="cert-photo-input" type="file" accept="image/*" class="input" />
             <div class="flex items-center justify-between gap-2">
-              <span class="text-xs text-muted">${t("cert_photo_hint")}</span>
-              ${d.photoDataUrl ? `<button id="btn-remove-photo" type="button" class="text-xs font-semibold text-danger">${t("remove_photo")}</button>` : ""}
+              <span class="text-xs text-muted">${App.escapeHtml(t("cert_photo_hint"))}</span>
+              ${d.photoDataUrl ? `<button id="btn-remove-photo" type="button" class="text-xs font-semibold text-danger">${App.escapeHtml(t("remove_photo"))}</button>` : ""}
             </div>
           </div>
         </div>
@@ -501,7 +507,6 @@
       const reader = new FileReader();
       reader.onload = () => {
         d.photoDataUrl = reader.result;
-        // Shrink & store optional thumbnail in profile if small
         if (String(reader.result).length < 180000) {
           Store.getState().profile.photoDataUrl = reader.result;
           Store.saveState();
@@ -544,11 +549,8 @@
         template: d.template,
         layout: d.layout
       });
-      if (sent) {
-        App.toast("Telegram botga yuborildi!");
-      } else {
-        App.toast("Sertifikat saqlandi! Bot orqali yuborish uchun Mini App'dan oching.");
-      }
+      if (sent) App.toast("Telegram botga yuborildi!");
+      else App.toast("Sertifikat saqlandi!");
     });
   }
 
@@ -564,9 +566,9 @@
             <div class="template-swatch" style="height:120px;background:${tpl.swatch};border:2px solid ${tpl.swatchBorder};color:${tpl.text};font-size:18px;">
               SERTIFIKAT
             </div>
-            <h2 class="text-base font-bold">${t(tpl.nameKey)}</h2>
+            <h2 class="text-base font-bold">${App.escapeHtml(t(tpl.nameKey))}</h2>
             <p class="text-xs text-secondary">${tpl.id === "classic" ? "Rasmiy davlat uslubidagi ko'k va oltin hoshiyali shablon." : tpl.id === "minimal" ? "Yorqin, zamonaviy va minimalistik dizayn." : "Tungi ko'k va oltin rangli eksklyuziv dizayn."}</p>
-            <button type="button" class="btn btn-primary btn-pill btn-sm" data-use-tpl="${tpl.id}">${t("create_from_templates")}</button>
+            <button type="button" class="btn btn-primary btn-pill btn-sm" data-use-tpl="${tpl.id}">${App.escapeHtml(t("create_from_templates"))}</button>
           </div>
         `).join("")}
       </div>
@@ -575,34 +577,53 @@
     wrap.querySelectorAll("[data-use-tpl]").forEach((b) => {
       b.addEventListener("click", () => {
         const d = ensureDraft();
+        if (!d) {
+          App.toast(t("cert_need_test"));
+          return;
+        }
         d.template = b.getAttribute("data-use-tpl");
         App.navigate("cert-form", { certData: d });
       });
     });
   }
 
-  function renderVerify(initialId) {
+  async function renderVerify(initialId) {
     const t = I18N.t;
     const wrap = document.getElementById("verify-content");
     if (!wrap) return;
-    const queryId = (initialId || "IP-2026-84921").trim();
+    const queryId = (initialId || "").trim();
 
     const state = Store.getState();
     const cfg = Store.getConfig();
-    const found = state.certificates.find((c) => c.id.toLowerCase() === queryId.toLowerCase());
+    let found = queryId
+      ? state.certificates.find((c) => c.id.toLowerCase() === queryId.toLowerCase())
+      : null;
+
+    // Also query backend verification endpoint when online
+    const api = Store.getApiBase();
+    if (!found && queryId && api) {
+      try {
+        const res = await fetch(`${api}/api/verify?id=${encodeURIComponent(queryId)}`);
+        if (res.ok) {
+          const data = await res.json();
+          if (data.found && data.certificate) found = data.certificate;
+        }
+      } catch {}
+    }
+
     const isRevoked = found && (found.revoked || (cfg.revokedCerts || []).includes(found.id));
 
     wrap.innerHTML = `
       <div class="card flex-col gap-3">
         <div class="flex gap-2">
-          <input id="verify-id-input" type="text" class="input" value="${App.escapeHtml(queryId)}" placeholder="IP-2026-84921" />
-          <button id="btn-verify-lookup" type="button" class="btn btn-primary btn-pill">${t("verify_btn")}</button>
+          <input id="verify-id-input" type="text" class="input" value="${App.escapeHtml(queryId)}" placeholder="IP-2026-..." />
+          <button id="btn-verify-lookup" type="button" class="btn btn-primary btn-pill">${App.escapeHtml(t("verify_btn"))}</button>
         </div>
       </div>
 
-      ${!found ? `
+      ${!queryId ? "" : !found ? `
         <div class="card flex-col items-center gap-2 text-center">
-          <span class="pill pill-danger">✕ ${t("cert_not_found")}</span>
+          <span class="pill pill-danger">✕ ${App.escapeHtml(t("cert_not_found"))}</span>
           <p class="text-xs text-muted">ID: ${App.escapeHtml(queryId)}</p>
         </div>
       ` : `
@@ -610,22 +631,22 @@
           <div style="font-size:24px;">${isRevoked ? "⛔" : "✅"}</div>
           <div>
             <h2 class="text-base font-bold" style="color:${isRevoked ? "var(--danger-deep)" : "var(--success-darker)"};">
-              ${isRevoked ? t("cert_revoked") : t("cert_valid")}
+              ${App.escapeHtml(isRevoked ? t("cert_revoked") : t("cert_valid"))}
             </h2>
             <div class="text-xs text-secondary">${App.escapeHtml(found.id)}</div>
           </div>
         </div>
 
         <div class="card flex-col">
-          <div class="setting-row"><span class="text-secondary">${t("your_name")}</span><strong>${App.escapeHtml(found.name)}</strong></div>
-          <div class="setting-row"><span class="text-secondary">${t("subject_label")}</span><strong>${App.escapeHtml(found.subjectName)}</strong></div>
-          <div class="setting-row"><span class="text-secondary">${t("score_label")}</span><strong>${found.percent}% (${found.grade})</strong></div>
-          <div class="setting-row"><span class="text-secondary">${t("issue_date_label")}</span><strong>${App.escapeHtml(found.date)}</strong></div>
-          <div class="setting-row"><span class="text-secondary">${t("cert_id_label")}</span><strong>${App.escapeHtml(found.id)}</strong></div>
+          <div class="setting-row"><span class="text-secondary">${App.escapeHtml(t("your_name"))}</span><strong>${App.escapeHtml(found.name)}</strong></div>
+          <div class="setting-row"><span class="text-secondary">${App.escapeHtml(t("subject_label"))}</span><strong>${App.escapeHtml(found.subjectName)}</strong></div>
+          <div class="setting-row"><span class="text-secondary">${App.escapeHtml(t("score_label"))}</span><strong>${found.percent}% (${App.escapeHtml(found.grade)})</strong></div>
+          <div class="setting-row"><span class="text-secondary">${App.escapeHtml(t("issue_date_label"))}</span><strong>${App.escapeHtml(found.date)}</strong></div>
+          <div class="setting-row"><span class="text-secondary">${App.escapeHtml(t("cert_id_label"))}</span><strong>${App.escapeHtml(found.id)}</strong></div>
         </div>
 
         <div class="card flex-col gap-3">
-          <h3 class="text-base font-semibold">${t("cert_copy")}</h3>
+          <h3 class="text-base font-semibold">${App.escapeHtml(t("cert_copy"))}</h3>
           <div class="cert-canvas-wrap">
             <canvas id="verify-canvas"></canvas>
           </div>

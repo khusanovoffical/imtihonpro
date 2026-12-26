@@ -1,6 +1,6 @@
 /* ==========================================================================
-   ImtihonPro — Main SPA Router, Navigation History, Dashboard, Catalog & Settings
-   Pure Vanilla JS | Zero dependencies
+   ImtihonPro — Main SPA Router, Telegram Gate, Dynamic Banners & Settings
+   Pure Vanilla JS | Zero fake data | Zero admin links
    ========================================================================== */
 (function () {
   const MOON_ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
@@ -22,7 +22,7 @@
     profile: "profile"
   };
 
-  let currentScreen = "splash";
+  let currentScreen = "home";
   let historyStack = [];
   let catalogCategory = "all";
   let catalogQuery = "";
@@ -59,6 +59,12 @@
   }
 
   function navigate(screenId, opts = {}) {
+    // Enforce mandatory Telegram auth for all user screens (except public ?verify=ID lookup)
+    const auth = Store.getAuth();
+    if (!auth.authenticated && screenId !== "home" && screenId !== "tg-gate" && screenId !== "verify") {
+      screenId = "tg-gate";
+    }
+
     const target = document.getElementById("screen-" + screenId);
     if (!target) return;
 
@@ -68,13 +74,12 @@
     }
 
     currentScreen = screenId;
-    const isAuth = screenId === "splash" || screenId === "onboarding";
-    document.getElementById("main-layout").classList.toggle("hidden", isAuth);
+    const isStandalone = screenId === "home" || screenId === "tg-gate" || screenId === "splash" || screenId === "onboarding" || (!auth.authenticated && screenId === "verify");
+    document.getElementById("main-layout").classList.toggle("hidden", isStandalone);
 
     document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
     target.classList.add("active");
 
-    // Highlight active nav item
     const activeGroup = NAV_GROUP[screenId] || "dashboard";
     document.querySelectorAll("[data-nav]").forEach((btn) => {
       if (btn.classList.contains("sidebar-link") || btn.classList.contains("bottom-nav-btn")) {
@@ -82,7 +87,8 @@
       }
     });
 
-    // Screen-specific render hooks
+    if (screenId === "tg-gate") renderTgGate();
+    if (screenId === "home") renderLandingAd();
     if (screenId === "dashboard") renderDashboard();
     if (screenId === "catalog") renderCatalog();
     if (screenId === "profile") renderProfile();
@@ -110,28 +116,29 @@
     }
   }
 
-  function renderHeader() {
-    const state = Store.getState();
-    const t = I18N.t;
-    const firstName = (state.profile.name || "O'quvchi").trim().split(/\s+/)[0];
-    const avatarEl = document.getElementById("topbar-avatar");
-    if (avatarEl) {
-      if (state.profile.photoDataUrl) {
-        avatarEl.innerHTML = `<img src="${state.profile.photoDataUrl}" alt="" />`;
+  function pickLocalized(val, lang) {
+    if (!val) return "";
+    if (typeof val === "string") return val;
+    return val[lang] || val.uz || val.en || val.ru || "";
+  }
+
+  function renderTgGate(errorKey = "") {
+    const loginLink = document.getElementById("btn-tg-login-link");
+    if (loginLink) {
+      loginLink.href = Store.getBotUrl("login");
+    }
+    document.querySelectorAll(".js-gate-lang").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-lang") === I18N.getLang());
+    });
+    const statusBox = document.getElementById("tg-gate-status");
+    if (statusBox) {
+      if (errorKey) {
+        statusBox.textContent = I18N.t(errorKey);
+        statusBox.classList.remove("hidden");
       } else {
-        avatarEl.textContent = Store.getInitials(state.profile.name);
+        statusBox.classList.add("hidden");
       }
     }
-    const greet = document.getElementById("topbar-greeting");
-    if (greet) greet.textContent = `${t("greeting")}, ${firstName}!`;
-    const role = document.getElementById("topbar-role");
-    if (role) role.textContent = Store.getRoleLabel();
-    const streak = document.getElementById("stat-streak");
-    if (streak) streak.textContent = state.stats.streak;
-    const xp = document.getElementById("stat-xp");
-    if (xp) xp.textContent = state.stats.xp.toLocaleString();
-    const dot = document.getElementById("notif-dot");
-    if (dot) dot.classList.toggle("hidden", !state.notifications.unread);
   }
 
   function renderBannerAndMaintenance() {
@@ -141,21 +148,114 @@
 
     const banner = document.getElementById("site-banner");
     if (!banner) return;
-    const dismissed = sessionStorage.getItem("ip_banner_closed") === "1";
-    if (cfg.banner && cfg.banner.enabled && cfg.banner.text && !dismissed) {
-      banner.classList.remove("hidden");
-      document.getElementById("site-banner-text").textContent = cfg.banner.text;
+
+    const lang = I18N.getLang();
+    const banners = Array.isArray(cfg.banners) ? cfg.banners : [];
+    const activeBanner = banners.find((b) =>
+      b && b.enabled && (!b.targetLang || b.targetLang === "all" || b.targetLang === lang)
+    );
+
+    const dismissedId = sessionStorage.getItem("ip_banner_closed_id");
+    if (activeBanner && dismissedId !== activeBanner.id) {
+      const badgeText = pickLocalized(activeBanner.badge, lang);
+      const titleText = pickLocalized(activeBanner.title, lang);
+      const subText = pickLocalized(activeBanner.subtitle, lang);
+      const btnText = pickLocalized(activeBanner.buttonText, lang);
+      const btnUrl = Store.safeUrl(activeBanner.buttonUrl);
+
+      const badgeEl = document.getElementById("site-banner-badge");
+      badgeEl.textContent = badgeText;
+      badgeEl.classList.toggle("hidden", !badgeText);
+
+      document.getElementById("site-banner-title").textContent = titleText;
+      document.getElementById("site-banner-subtitle").textContent = subText;
+
       const cta = document.getElementById("site-banner-cta");
-      if (cfg.banner.buttonText && cfg.banner.url) {
-        cta.textContent = cfg.banner.buttonText;
-        cta.href = cfg.banner.url;
+      if (btnText && btnUrl) {
+        cta.textContent = btnText;
+        cta.href = btnUrl;
         cta.classList.remove("hidden");
       } else {
         cta.classList.add("hidden");
       }
+
+      function renderLandingAd() {
+        const slot = document.getElementById("landing-ad");
+        document.querySelectorAll(".landing-languages .js-gate-lang").forEach((button) => {
+          button.classList.toggle("active", button.getAttribute("data-lang") === I18N.getLang());
+        });
+        const ad = Store.getConfig().ad;
+        if (!slot) return;
+        slot.replaceChildren();
+        slot.className = "landing-ad hidden";
+        slot.removeAttribute("aria-hidden");
+
+        if (!ad || !ad.active || !["image", "video"].includes(ad.type)) return;
+        const mediaUrl = Store.safeUrl(ad.mediaUrl);
+        if (!mediaUrl) return;
+
+        const media = document.createElement(ad.type === "video" ? "video" : "img");
+        media.src = mediaUrl;
+        if (ad.type === "video") {
+          media.autoplay = true;
+          media.muted = true;
+          media.loop = true;
+          media.playsInline = true;
+          media.controls = true;
+        } else {
+          media.alt = "";
+        }
+
+        const targetUrl = Store.safeUrl(ad.url);
+        if (targetUrl) {
+          const link = document.createElement("a");
+          link.className = "landing-ad-link";
+          link.href = targetUrl;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.appendChild(media);
+          slot.appendChild(link);
+        } else {
+          slot.appendChild(media);
+        }
+        slot.classList.add(ad.aspectRatio === "9:16" ? "ratio-tall" : "ratio-wide");
+        slot.classList.remove("hidden");
+      }
+
+      banner.setAttribute("data-banner-id", activeBanner.id || "default");
+      banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
     }
+  }
+
+  function renderHeader() {
+    const state = Store.getState();
+    const t = I18N.t;
+    const firstName = (state.profile.name || "O'quvchi").trim().split(/\s+/)[0];
+    const avatarEl = document.getElementById("topbar-avatar");
+    if (avatarEl) {
+      if (state.profile.photoDataUrl) {
+        avatarEl.innerHTML = `<img src="${escapeHtml(state.profile.photoDataUrl)}" alt="" />`;
+      } else {
+        avatarEl.textContent = Store.getInitials(state.profile.name);
+      }
+    }
+    const greet = document.getElementById("topbar-greeting");
+    if (greet) greet.textContent = `${t("greeting")}, ${firstName}!`;
+    const role = document.getElementById("topbar-role");
+    if (role) role.textContent = Store.getRoleLabel();
+    const streak = document.getElementById("stat-streak");
+    if (streak) streak.textContent = String(state.stats.streak || 0);
+    const xp = document.getElementById("stat-xp");
+    if (xp) xp.textContent = (state.stats.xp || 0).toLocaleString();
+    const overall = document.getElementById("stat-overall");
+    if (overall) overall.textContent = `${state.stats.overallProgress || 0}%`;
+
+    const cfg = Store.getConfig();
+    const dot = document.getElementById("notif-dot");
+    const hasNotifs = Array.isArray(cfg.notifications) && cfg.notifications.length > 0;
+    if (dot) dot.classList.toggle("hidden", !(hasNotifs && state.notifications.unread));
   }
 
   function renderDashboard() {
@@ -163,40 +263,68 @@
     const state = Store.getState();
     const t = I18N.t;
 
-    const solved = Math.min(state.stats.dailySolved, state.stats.dailyTarget);
-    const pct = Math.round((solved / Math.max(1, state.stats.dailyTarget)) * 100);
-    document.getElementById("hero-ratio").textContent = `${solved} / ${state.stats.dailyTarget}`;
+    const solved = Math.min(state.stats.dailySolved || 0, state.stats.dailyTarget || 10);
+    const target = Math.max(1, state.stats.dailyTarget || 10);
+    const pct = Math.round((solved / target) * 100);
+    document.getElementById("hero-ratio").textContent = `${solved} / ${target}`;
     document.getElementById("hero-progress-fill").style.width = `${pct}%`;
     document.getElementById("hero-pct").textContent = `${pct}%`;
-    document.getElementById("dash-cert-count").textContent = state.certificates.filter((c) => !c.revoked).length;
+    document.getElementById("dash-cert-count").textContent = String(state.certificates.filter((c) => !c.revoked).length);
 
-    // 9 Subject Chips
+    // 9 Subject Chips (with real 0% or mastery %)
     const chipsWrap = document.getElementById("dashboard-subject-chips");
     chipsWrap.innerHTML = Store.SUBJECTS.map((s) => {
       const isSelected = state.selectedSubject === s.id;
+      const prog = Number((state.subjectProgress && state.subjectProgress[s.id]) || 0);
       return `<button type="button" class="subject-chip ${isSelected ? "active" : ""}" data-open-subject="${s.id}">
         <span>${s.code}</span>
-        <span>${t(s.key)}</span>
+        <span>${escapeHtml(t(s.key))}</span>
+        <span style="opacity:0.75;font-size:11px;">${prog}%</span>
       </button>`;
     }).join("");
 
-    // Top 3 Leaderboard Preview
+    // Recent Activity (strictly empty for new accounts)
+    const actWrap = document.getElementById("dashboard-recent-activity");
+    const recent = state.recentActivity || [];
+    if (!recent.length) {
+      actWrap.innerHTML = `<div class="text-xs text-muted">${escapeHtml(t("no_activity_yet"))}</div>`;
+    } else {
+      actWrap.innerHTML = recent.slice(0, 4).map((a) => `
+        <div class="leader-row">
+          <div class="leader-left">
+            <span class="pill pill-primary">${escapeHtml(a.grade)}</span>
+            <div>
+              <div class="font-medium text-sm">${escapeHtml(a.subjectName)}</div>
+              <div class="text-xs text-muted">${escapeHtml(a.date)}</div>
+            </div>
+          </div>
+          <span class="text-xs font-semibold text-success">${a.percent}% · +${a.xpEarned} XP</span>
+        </div>
+      `).join("");
+    }
+
+    // Top Learners Preview (strictly real users only)
     const lbWrap = document.getElementById("dashboard-leaderboard");
     const top3 = Store.getLeaderboard().slice(0, 3);
-    lbWrap.innerHTML = top3.map((u, idx) => `
-      <div class="leader-row ${u.isMe ? "is-me" : ""}">
-        <div class="leader-left">
-          <span class="leader-rank ${idx === 0 ? "top1" : ""}">${idx + 1}</span>
-          <div class="avatar avatar-sm ${u.avatarClass}">${u.initials}</div>
-          <span class="font-medium">${escapeHtml(u.name)}</span>
+    if (!top3.length) {
+      lbWrap.innerHTML = `<div class="text-xs text-muted">${escapeHtml(t("no_learners_yet"))}</div>`;
+    } else {
+      lbWrap.innerHTML = top3.map((u, idx) => `
+        <div class="leader-row ${u.isMe ? "is-me" : ""}">
+          <div class="leader-left">
+            <span class="leader-rank ${idx === 0 ? "top1" : ""}">${idx + 1}</span>
+            <div class="avatar avatar-sm ${u.avatarClass || "avatar-primary-soft"}">${escapeHtml(u.initials || Store.getInitials(u.name))}</div>
+            <span class="font-medium">${escapeHtml(u.name)}</span>
+          </div>
+          <span class="text-xs font-semibold text-secondary">${Number(u.xp || 0).toLocaleString()} XP</span>
         </div>
-        <span class="text-xs font-semibold text-secondary">${u.xp.toLocaleString()} XP</span>
-      </div>
-    `).join("");
+      `).join("");
+    }
   }
 
   function renderCatalog() {
     renderHeader();
+    const state = Store.getState();
     const t = I18N.t;
     const grid = document.getElementById("catalog-grid");
     const q = catalogQuery.trim().toLowerCase();
@@ -208,7 +336,7 @@
     });
 
     if (!filtered.length) {
-      grid.innerHTML = `<div class="card text-center text-secondary">${t("search")} — 0</div>`;
+      grid.innerHTML = `<div class="card text-center text-secondary">${escapeHtml(t("search"))} — 0</div>`;
       return;
     }
 
@@ -220,15 +348,22 @@
     };
 
     grid.innerHTML = filtered.map((s) => {
-      const count = window.Quiz ? window.Quiz.getQuestionCount(s.id) : 10;
+      const count = window.Quiz ? window.Quiz.getQuestionCount(s.id) : 0;
+      const prog = Number((state.subjectProgress && state.subjectProgress[s.id]) || 0);
       return `
         <button type="button" class="subject-card" data-open-subject="${s.id}">
           <div class="icon-box ${colorMap[s.color] || "icon-box-primary"}" style="font-weight:700;font-size:15px;">
             ${s.code}
           </div>
           <div class="subject-card-body">
-            <div class="font-display font-semibold text-base">${t(s.key)}</div>
-            <div class="text-xs text-secondary">${count} ${t("questions_label")}</div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-display font-semibold text-base">${escapeHtml(t(s.key))}</span>
+              <span class="text-xs font-semibold text-primary">${prog}%</span>
+            </div>
+            <div class="text-xs text-secondary">${count} ${escapeHtml(t("questions_label"))}</div>
+            <div class="progress-track mt-1" style="height:6px;">
+              <div class="progress-fill primary" style="width:${prog}%"></div>
+            </div>
           </div>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--text-muted);flex-shrink:0;"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
@@ -243,23 +378,25 @@
 
     const av = document.getElementById("profile-avatar");
     if (state.profile.photoDataUrl) {
-      av.innerHTML = `<img src="${state.profile.photoDataUrl}" alt="" />`;
+      av.innerHTML = `<img src="${escapeHtml(state.profile.photoDataUrl)}" alt="" />`;
     } else {
       av.textContent = Store.getInitials(state.profile.name);
     }
 
-    document.getElementById("profile-name-display").textContent = state.profile.name;
+    document.getElementById("profile-name-display").textContent = state.profile.name || "—";
     document.getElementById("profile-role-display").textContent = Store.getRoleLabel();
-    document.getElementById("profile-xp").textContent = state.stats.xp.toLocaleString();
-    document.getElementById("profile-tests").textContent = state.stats.testsSolved;
+    document.getElementById("profile-xp").textContent = (state.stats.xp || 0).toLocaleString();
+    document.getElementById("profile-tests").textContent = String(state.stats.completedTests || 0);
     const acc = state.stats.totalAnswered
       ? Math.round((state.stats.totalCorrect / state.stats.totalAnswered) * 100)
       : 0;
     document.getElementById("profile-acc").textContent = acc + "%";
 
-    document.getElementById("profile-name-input").value = state.profile.name;
+    document.getElementById("profile-name-input").value = state.profile.name || "";
     document.getElementById("profile-role-select").value = state.profile.role;
     document.getElementById("profile-grade-select").value = String(state.profile.grade);
+    document.getElementById("profile-language-select").value = state.profile.language || I18N.getLang();
+    document.getElementById("profile-reminder-time").value = state.profile.reminderTime || "";
     document.getElementById("profile-grade-wrap").classList.toggle("hidden", state.profile.role !== "school");
 
     document.querySelectorAll(".js-set-lang").forEach((b) => {
@@ -273,16 +410,16 @@
 
     const certsWrap = document.getElementById("profile-certs-list");
     if (!state.certificates.length) {
-      certsWrap.innerHTML = `<div class="text-sm text-muted">${t("no_certs_yet")}</div>`;
+      certsWrap.innerHTML = `<div class="text-sm text-muted">${escapeHtml(t("no_certs_yet"))}</div>`;
     } else {
       certsWrap.innerHTML = state.certificates.map((c) => `
         <div class="card-sm flex items-center justify-between gap-3">
           <div>
-            <div class="font-semibold text-sm">${escapeHtml(c.subjectName)} · <span class="text-primary">${c.grade} (${c.percent}%)</span></div>
-            <div class="text-xs text-muted">${c.id} · ${c.date} ${c.revoked ? `<span class="pill pill-danger">Revoked</span>` : ""}</div>
+            <div class="font-semibold text-sm">${escapeHtml(c.subjectName)} · <span class="text-primary">${escapeHtml(c.grade)} (${c.percent}%)</span></div>
+            <div class="text-xs text-muted">${escapeHtml(c.id)} · ${escapeHtml(c.date)} ${c.revoked ? `<span class="pill pill-danger">Revoked</span>` : ""}</div>
           </div>
           <div class="flex gap-2">
-            <button type="button" class="btn btn-soft btn-pill btn-sm" data-view-cert="${c.id}">ID</button>
+            <button type="button" class="btn btn-soft btn-pill btn-sm" data-view-cert="${escapeHtml(c.id)}">ID</button>
           </div>
         </div>
       `).join("");
@@ -295,7 +432,7 @@
     const t = I18N.t;
     wrap.innerHTML = [5, 6, 7, 8, 9, 10, 11].map((g) => `
       <button type="button" class="grade-pill ${state.profile.grade === g ? "selected" : ""}" data-grade="${g}">
-        ${g}${t("grade_suffix")}
+        ${g}${escapeHtml(t("grade_suffix"))}
       </button>
     `).join("");
   }
@@ -310,18 +447,21 @@
 
     const items = cfg.notifications || [];
     if (!items.length) {
-      list.innerHTML = `<div class="text-sm text-muted text-center">${I18N.t("empty_notifications")}</div>`;
+      list.innerHTML = `<div class="text-sm text-muted text-center">${escapeHtml(I18N.t("empty_notifications"))}</div>`;
     } else {
-      list.innerHTML = items.map((n) => `
-        <div class="card-sm flex-col gap-1">
-          <div class="flex items-center justify-between gap-2">
-            <strong class="text-sm">${escapeHtml(n.title)}</strong>
-            <span class="text-xs text-muted">${escapeHtml(n.time || "")}</span>
+      list.innerHTML = items.map((n) => {
+        const href = Store.safeUrl(n.url);
+        return `
+          <div class="card-sm flex-col gap-1">
+            <div class="flex items-center justify-between gap-2">
+              <strong class="text-sm">${escapeHtml(n.title)}</strong>
+              <span class="text-xs text-muted">${escapeHtml(n.time || "")}</span>
+            </div>
+            <p class="text-xs text-secondary">${escapeHtml(n.text)}</p>
+            ${href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer" class="text-xs font-semibold text-primary mt-1">Ochish →</a>` : ""}
           </div>
-          <p class="text-xs text-secondary">${escapeHtml(n.text)}</p>
-          ${n.url ? `<a href="${escapeHtml(n.url)}" target="_blank" rel="noopener" class="text-xs font-semibold text-primary mt-1">Ochish →</a>` : ""}
-        </div>
-      `).join("");
+        `;
+      }).join("");
     }
     document.getElementById("notif-modal").classList.remove("hidden");
   }
@@ -336,36 +476,39 @@
   }
 
   function bindEvents() {
-    // Global delegated clicks
     document.addEventListener("click", (e) => {
-      // Theme toggle
       if (e.target.closest(".js-theme-toggle")) {
         toggleTheme();
         return;
       }
 
-      // Back buttons ("← Orqaga")
+      const gateLang = e.target.closest(".js-gate-lang");
+      if (gateLang) {
+        I18N.setLang(gateLang.getAttribute("data-lang"));
+        renderTgGate();
+        renderLandingAd();
+        renderBannerAndMaintenance();
+        return;
+      }
+
       const backBtn = e.target.closest(".js-back");
       if (backBtn) {
         goBack(backBtn.getAttribute("data-fallback") || "dashboard");
         return;
       }
 
-      // Nav buttons
       const navBtn = e.target.closest("[data-nav]");
       if (navBtn) {
         navigate(navBtn.getAttribute("data-nav"));
         return;
       }
 
-      // Close modals
       const closeBtn = e.target.closest(".js-close-modal");
       if (closeBtn) {
         document.getElementById(closeBtn.getAttribute("data-target"))?.classList.add("hidden");
         return;
       }
 
-      // Open subject setup
       const subjBtn = e.target.closest("[data-open-subject]");
       if (subjBtn) {
         const subjectId = subjBtn.getAttribute("data-open-subject");
@@ -375,33 +518,31 @@
         return;
       }
 
-      // Quick modes on dashboard
       const modeBtn = e.target.closest("[data-quick-mode]");
       if (modeBtn) {
         const mode = modeBtn.getAttribute("data-quick-mode");
         const subjectId = Store.getState().selectedSubject || "matematika";
-        if (window.Quiz) {
-          window.Quiz.setPreferredMode(mode);
-        }
+        if (window.Quiz) window.Quiz.setPreferredMode(mode);
         navigate("test-setup", { subjectId });
         return;
       }
 
-      // Splash language options
       const langOpt = e.target.closest(".lang-option");
       if (langOpt) {
         const lang = langOpt.getAttribute("data-lang");
         I18N.setLang(lang);
+        Store.getState().profile.language = lang;
+        Store.saveState();
         document.querySelectorAll(".lang-option").forEach((el) => {
           const active = el.getAttribute("data-lang") === lang;
           el.classList.toggle("selected", active);
           el.querySelector(".js-lang-check")?.classList.toggle("hidden", !active);
         });
         renderOnboardingGrades();
+        renderBannerAndMaintenance();
         return;
       }
 
-      // Onboarding role cards
       const roleCard = e.target.closest(".role-card");
       if (roleCard) {
         const role = roleCard.getAttribute("data-role");
@@ -416,7 +557,6 @@
         return;
       }
 
-      // Onboarding grade pills
       const gradePill = e.target.closest(".grade-pill");
       if (gradePill) {
         Store.getState().profile.grade = Number(gradePill.getAttribute("data-grade"));
@@ -425,7 +565,6 @@
         return;
       }
 
-      // Catalog tabs
       const catTab = e.target.closest("#catalog-tabs .tab-btn");
       if (catTab) {
         catalogCategory = catTab.getAttribute("data-cat");
@@ -434,18 +573,20 @@
         return;
       }
 
-      // Settings language buttons
       const setLangBtn = e.target.closest(".js-set-lang");
       if (setLangBtn) {
         const lang = setLangBtn.getAttribute("data-set-lang");
         I18N.setLang(lang);
+        Store.getState().profile.language = lang;
+        document.getElementById("profile-language-select").value = lang;
+        Store.saveState();
         document.querySelectorAll(".js-set-lang").forEach((b) => b.classList.toggle("active", b === setLangBtn));
         renderHeader();
         renderProfile();
+        renderBannerAndMaintenance();
         return;
       }
 
-      // View saved cert in verify screen
       const viewCertBtn = e.target.closest("[data-view-cert]");
       if (viewCertBtn) {
         const id = viewCertBtn.getAttribute("data-view-cert");
@@ -454,7 +595,6 @@
       }
     });
 
-    // Splash Next
     document.getElementById("btn-splash-next")?.addEventListener("click", () => {
       const state = Store.getState();
       state.langSelected = true;
@@ -464,7 +604,6 @@
       navigate("onboarding");
     });
 
-    // Onboarding Finish
     document.getElementById("btn-onboarding-finish")?.addEventListener("click", () => {
       const nameVal = document.getElementById("onboarding-name").value.trim();
       if (!nameVal) {
@@ -479,37 +618,28 @@
       navigate("dashboard", { replace: true });
     });
 
-    // Hero Quick Test CTA
     document.getElementById("btn-hero-start")?.addEventListener("click", () => {
       const subjectId = Store.getState().selectedSubject || "matematika";
-      if (window.Quiz) {
-        window.Quiz.startQuiz(subjectId, "timed", 5, "all");
-      } else {
-        navigate("test-setup", { subjectId });
-      }
+      navigate("test-setup", { subjectId });
     });
 
-    // Sidebar collapse
     document.getElementById("btn-sidebar-collapse")?.addEventListener("click", () => {
       document.getElementById("sidebar")?.classList.toggle("collapsed");
     });
 
-    // Banner close
     document.getElementById("site-banner-close")?.addEventListener("click", () => {
-      sessionStorage.setItem("ip_banner_closed", "1");
+      const id = document.getElementById("site-banner")?.getAttribute("data-banner-id") || "default";
+      sessionStorage.setItem("ip_banner_closed_id", id);
       document.getElementById("site-banner")?.classList.add("hidden");
     });
 
-    // Notifications modal
     document.getElementById("btn-notifications")?.addEventListener("click", openNotifications);
 
-    // Search catalog
     document.getElementById("catalog-search")?.addEventListener("input", (e) => {
       catalogQuery = e.target.value;
       renderCatalog();
     });
 
-    // Profile edit controls
     document.getElementById("profile-role-select")?.addEventListener("change", (e) => {
       document.getElementById("profile-grade-wrap").classList.toggle("hidden", e.target.value !== "school");
     });
@@ -518,9 +648,18 @@
       const state = Store.getState();
       const name = document.getElementById("profile-name-input").value.trim();
       if (!name) return toast(I18N.t("name_required"));
+      const grade = Number(document.getElementById("profile-grade-select").value);
+      if (!Number.isInteger(grade) || grade < 5 || grade > 11) {
+        return toast(I18N.t("select_grade"));
+      }
+      const language = document.getElementById("profile-language-select").value;
+      if (!["uz", "ru", "en"].includes(language)) return;
       state.profile.name = name;
       state.profile.role = document.getElementById("profile-role-select").value;
-      state.profile.grade = Number(document.getElementById("profile-grade-select").value);
+      state.profile.grade = grade;
+      state.profile.language = language;
+      state.profile.reminderTime = document.getElementById("profile-reminder-time").value;
+      I18N.setLang(language);
       Store.saveState();
       renderProfile();
       toast(I18N.t("saved"));
@@ -539,7 +678,6 @@
       });
     });
 
-    // Promo code
     document.getElementById("btn-apply-promo")?.addEventListener("click", () => {
       const input = document.getElementById("promo-input");
       const code = input.value.trim().toUpperCase();
@@ -560,41 +698,65 @@
       toast(`+${found.xp} XP qo'shildi!`);
     });
 
-    // Reset data
-    document.getElementById("btn-reset-data")?.addEventListener("click", () => {
-      Store.resetAll();
-      historyStack = [];
-      navigate("splash", { replace: true });
-      toast("Tozalandi!");
-    });
-
-    // Close modal on backdrop click
     document.querySelectorAll(".overlay").forEach((ov) => {
       ov.addEventListener("click", (e) => {
         if (e.target === ov) ov.classList.add("hidden");
       });
     });
+
+    // Live refresh config on window focus so admin banner/test updates propagate immediately
+    window.addEventListener("focus", async () => {
+      await Store.loadConfig();
+      renderBannerAndMaintenance();
+      renderLandingAd();
+      if (Store.getAuth().authenticated && currentScreen === "dashboard") {
+        await Store.loadLeaderboard();
+        renderDashboard();
+      }
+    });
   }
 
   async function init() {
-    Store.initTelegram();
-    applyTheme(Store.getState().theme);
     I18N.setLang(I18N.getLang());
+    applyTheme(localStorage.getItem("ip_theme") || "light");
 
     await Store.loadConfig();
     renderBannerAndMaintenance();
     bindEvents();
 
-    // Support URL params: ?verify=ID, ?duel=CODE, ?ref=CODE
     const params = new URLSearchParams(window.location.search);
     const verifyId = params.get("verify");
+
+    // Verify Telegram session first
+    const authRes = await Store.authenticateTelegram();
+    applyTheme(Store.getState().theme);
+
+    if (!authRes.ok) {
+      if (verifyId) {
+        navigate("verify", { replace: true, verifyId });
+        return;
+      }
+      navigate("home", { replace: true });
+      if (authRes.reason === "verify_failed") toast(I18N.t("tg_gate_err"));
+      return;
+    }
+
+    I18N.setLang(Store.getState().profile.language || I18N.getLang());
+    await Store.loadLeaderboard();
+
     const duelCode = params.get("duel");
     const refCode = params.get("ref");
 
-    if (refCode && !localStorage.getItem("ip_ref_used")) {
+    if (refCode && refCode !== Store.getState().referralCode && !localStorage.getItem("ip_ref_used")) {
       localStorage.setItem("ip_ref_used", refCode);
-      Store.addXP(100);
-      toast("Do'stingiz taklifi bilan +100 XP bonus!");
+      const api = Store.getApiBase();
+      if (api) {
+        fetch(`${api}/api/referral/claim`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...Store.getAuthHeaders() },
+          body: JSON.stringify({ refCode })
+        }).catch(() => {});
+      }
     }
 
     if (verifyId) {
@@ -611,7 +773,7 @@
     if (Store.getState().onboarded) {
       navigate("dashboard", { replace: true });
     } else {
-      navigate("splash", { replace: true });
+      navigate("onboarding", { replace: true });
     }
   }
 

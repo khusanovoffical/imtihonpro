@@ -1,11 +1,36 @@
 {
+  "botUsername": "imtihonpro_bot",
+  "apiBaseUrl": ".",
   "maintenanceMode": false,
-  "banner": {
-    "enabled": true,
-    "text": "Qishki Olimpiadaga ro'yxatdan o'ting va +500 XP yuting!",
-    "buttonText": "Batafsil",
-    "url": "https://t.me/imtihonpro_bot"
-  },
+  "banners": [
+    {
+      "id": "bn-welcome-2026",
+      "enabled": true,
+      "badge": {
+        "uz": "YANGI",
+        "ru": "НОВОЕ",
+        "en": "NEW"
+      },
+      "title": {
+        "uz": "ImtihonPro 2026 mavsumi ochildi!",
+        "ru": "Сезон ImtihonPro 2026 открыт!",
+        "en": "ImtihonPro 2026 Season is Open!"
+      },
+      "subtitle": {
+        "uz": "9 ta fandan bepul testlar yeching va QR sertifikat oling.",
+        "ru": "Решайте бесплатные тесты по 9 предметам и получайте QR-сертификат.",
+        "en": "Take free tests across 9 subjects and earn a QR certificate."
+      },
+      "buttonText": {
+        "uz": "Boshlash",
+        "ru": "Начать",
+        "en": "Start"
+      },
+      "buttonUrl": "https://t.me/imtihonpro_bot",
+      "targetLang": "all",
+      "updatedAt": "2026-12-26T16:20:00Z"
+    }
+  ],
   "featureFlags": {
     "duels": true,
     "certificates": true,
@@ -16,23 +41,9 @@
     { "code": "IMTIHON2026", "xp": 250, "active": true },
     { "code": "START100", "xp": 100, "active": true }
   ],
-  "notifications": [
-    {
-      "id": "n1",
-      "title": "Yangi testlar qo'shildi!",
-      "text": "Matematika va Ingliz tili bo'yicha yangi savollar bazaga yuklandi.",
-      "time": "Bugun",
-      "url": ""
-    },
-    {
-      "id": "n2",
-      "title": "Haftalik duel turniri",
-      "text": "Do'stingizni 1v1 duelga chaqiring va +150 XP bonus yuting!",
-      "time": "Kecha",
-      "url": ""
-    }
-  ],
+  "notifications": [],
   "signatureName": "ImtihonPro Direktori",
-  "signatureDataUrl": "",
+  "signatureFileId": "",
+  "signatureUrl": "",
   "revokedCerts": []
 }
