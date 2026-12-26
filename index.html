@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="uz" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ImtihonPro — Bilimingizni sinang va sertifikat oling</title>
+  <meta name="description" content="ImtihonPro — 100% bepul, tez va yengil ta'lim platformasi va Telegram Mini App. 9 fan, 1v1 duel, QR sertifikat." />
+  <meta name="theme-color" content="#2563eb" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <!-- Telegram Mini App SDK (tiny, optional — works cleanly offline/in browser too) -->
+  <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+</head>
+<body>
+  <!-- Broadcast / Announcement Banner -->
+  <div id="site-banner" class="site-banner hidden">
+    <span id="site-banner-text"></span>
+    <a id="site-banner-cta" class="banner-cta hidden" href="#" target="_blank" rel="noopener"></a>
+    <button id="site-banner-close" class="banner-close" type="button" aria-label="Close">×</button>
+  </div>
+
+  <!-- Maintenance Mode Overlay -->
+  <div id="maintenance-screen" class="maintenance-screen hidden">
+    <div class="auth-card text-center">
+      <div class="brand-icon lg" style="margin: 0 auto;">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
+      </div>
+      <h1 class="text-xl font-bold" data-i18n="maint_title">Texnik profilaktika</h1>
+      <p class="text-secondary" data-i18n="maint_desc">Platformada yangilanish ishlari olib borilmoqda. Tez orada qaytamiz!</p>
+      <a href="admin.html" class="btn btn-secondary btn-pill" style="margin: 0 auto;" data-i18n="admin_panel_link">Admin panel</a>
+    </div>
+  </div>
+
+  <div class="app-shell">
+    <!-- ==================== 1. LANGUAGE SPLASH ==================== -->
+    <section id="screen-splash" class="screen active" aria-label="Language Splash">
+      <div class="auth-screen">
+        <header class="auth-header">
+          <div class="brand">
+            <div class="brand-icon">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+            </div>
+            <span class="brand-name">ImtihonPro</span>
+          </div>
+          <button type="button" class="icon-btn js-theme-toggle" aria-label="Toggle theme"></button>
+        </header>
+
+        <main class="auth-main">
+          <div class="auth-card">
+            <div class="flex-col items-center gap-3 text-center">
+              <div class="brand-icon lg">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+              </div>
+              <h1 class="text-xl font-bold" data-i18n="splash_title">Tilni tanlang / Choose language / Выберите язык</h1>
+              <p class="text-sm text-secondary" data-i18n="splash_sub">Ta'lim platformasidan foydalanish uchun qulay tilni belgilang</p>
+            </div>
+
+            <div class="lang-list" role="radiogroup" aria-label="Tilni tanlash">
+              <button type="button" class="lang-option selected" data-lang="uz">
+                <span class="lang-option-left">
+                  <svg class="flag-circle" viewBox="0 0 32 32"><rect width="32" height="10.7" fill="#0099B5"/><rect y="10.7" width="32" height="1.2" fill="#CE1126"/><rect y="11.9" width="32" height="8.2" fill="#fff"/><rect y="20.1" width="32" height="1.2" fill="#CE1126"/><rect y="21.3" width="32" height="10.7" fill="#1EB53A"/><circle cx="8" cy="5.5" r="2.6" fill="#fff"/><circle cx="9.2" cy="5.5" r="2.1" fill="#0099B5"/></svg>
+                  <span>O'zbekcha</span>
+                </span>
+                <span class="check-circle js-lang-check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+              </button>
+
+              <button type="button" class="lang-option" data-lang="ru">
+                <span class="lang-option-left">
+                  <svg class="flag-circle" viewBox="0 0 32 32"><rect width="32" height="10.7" fill="#fff"/><rect y="10.7" width="32" height="10.6" fill="#0039A6"/><rect y="21.3" width="32" height="10.7" fill="#D52B1E"/></svg>
+                  <span>Русский</span>
+                </span>
+                <span class="check-circle js-lang-check hidden"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+              </button>
+
+              <button type="button" class="lang-option" data-lang="en">
+                <span class="lang-option-left">
+                  <svg class="flag-circle" viewBox="0 0 32 32"><rect width="32" height="32" fill="#012169"/><path d="M0 0l32 32M32 0L0 32" stroke="#fff" stroke-width="5"/><path d="M0 0l32 32M32 0L0 32" stroke="#C8102E" stroke-width="2.2"/><path d="M16 0v32M0 16h32" stroke="#fff" stroke-width="7"/><path d="M16 0v32M0 16h32" stroke="#C8102E" stroke-width="4"/></svg>
+                  <span>English</span>
+                </span>
+                <span class="check-circle js-lang-check hidden"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+              </button>
+            </div>
+
+            <button id="btn-splash-next" type="button" class="btn btn-primary btn-pill btn-lg btn-block">
+              <span data-i18n="continue">Davom etish</span>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+            </button>
+          </div>
+        </main>
+
+        <footer class="auth-footer" data-i18n="footer_note">ImtihonPro · Telegram Mini App & Web</footer>
+      </div>
+    </section>
+
+    <!-- ==================== 2. ONBOARDING PROFILE ==================== -->
+    <section id="screen-onboarding" class="screen" aria-label="Onboarding Profile">
+      <div class="auth-screen">
+        <div>
+          <header class="auth-header">
+            <button type="button" class="back-btn js-back" data-fallback="splash">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+              <span data-i18n="back">Orqaga</span>
+            </button>
+            <span class="text-xs font-semibold text-secondary" data-i18n="step_2_of_2">2 / 2-qadam</span>
+            <button type="button" class="icon-btn js-theme-toggle" aria-label="Toggle theme"></button>
+          </header>
+          <div class="stepper">
+            <div class="stepper-bar active"></div>
+            <div class="stepper-bar active"></div>
+          </div>
+        </div>
+
+        <main class="auth-main">
+          <div class="auth-card wide">
+            <div class="text-center flex-col gap-2">
+              <h1 class="text-2xl font-bold" data-i18n="who_are_you">Siz kimsiz?</h1>
+              <p class="text-sm text-secondary" data-i18n="who_sub">Sizga mos fanlar va testlar dasturini tayyorlashimiz uchun maqomingizni tanlang.</p>
+            </div>
+
+            <div class="role-grid" role="radiogroup" aria-label="Foydalanuvchi maqomi">
+              <button type="button" class="role-card selected" data-role="school">
+                <div class="role-card-left">
+                  <div class="icon-box icon-box-primary">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+                  </div>
+                  <div>
+                    <div class="font-display font-semibold text-base" data-i18n="role_school">Maktab o'quvchisi</div>
+                    <div class="text-sm text-secondary mt-1" data-i18n="role_school_desc">5–11-sinflar uchun dars va testlar</div>
+                  </div>
+                </div>
+                <span class="check-circle js-role-check"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+              </button>
+
+              <button type="button" class="role-card" data-role="applicant">
+                <div class="role-card-left">
+                  <div class="icon-box icon-box-primary">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                  </div>
+                  <div>
+                    <div class="font-display font-semibold text-base" data-i18n="role_applicant">Abituriyent</div>
+                    <div class="text-sm text-secondary mt-1" data-i18n="role_applicant_desc">OTMga kirish imtihonlariga tayyorgarlik</div>
+                  </div>
+                </div>
+                <span class="check-circle js-role-check hidden"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+              </button>
+
+              <button type="button" class="role-card" data-role="cert">
+                <div class="role-card-left">
+                  <div class="icon-box icon-box-success">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+                  </div>
+                  <div>
+                    <div class="font-display font-semibold text-base" data-i18n="role_cert">Sertifikatga tayyorlanuvchi</div>
+                    <div class="text-sm text-secondary mt-1" data-i18n="role_cert_desc">Milliy sertifikat va xalqaro imtihonlar</div>
+                  </div>
+                </div>
+                <span class="check-circle js-role-check hidden"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg></span>
+              </button>
+            </div>
+
+            <!-- Grade Picker (Visible for School Student) -->
+            <div id="onboarding-grade-card" class="card flex-col gap-3">
+              <div class="flex items-center justify-between gap-2">
+                <h2 class="text-base font-semibold" data-i18n="select_grade">Sinfingizni tanlang</h2>
+                <span class="text-xs font-semibold text-primary" data-i18n="grade_range">5–11-sinf</span>
+              </div>
+              <div id="onboarding-grade-pills" class="grade-pills"></div>
+            </div>
+
+            <!-- Name Input (for Certificates) -->
+            <div class="card field">
+              <label for="onboarding-name" data-i18n="your_name">Ism va familiyangiz</label>
+              <input id="onboarding-name" type="text" class="input" data-i18n-placeholder="name_placeholder" placeholder="Masalan: Aziza Karimova" />
+              <span class="text-xs text-muted" data-i18n="name_hint">Sertifikatda shu ism ko'rsatiladi</span>
+            </div>
+
+            <div class="flex justify-center">
+              <button id="btn-onboarding-finish" type="button" class="btn btn-primary btn-pill btn-lg" style="min-width: 280px; width: 100%; max-width: 384px;">
+                <span data-i18n="start">Boshlash</span>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+              </button>
+            </div>
+          </div>
+        </main>
+      </div>
+    </section>
+
+    <!-- ==================== MAIN APP SHELL (Screens 3–15) ==================== -->
+    <div id="main-layout" class="main-layout hidden">
+      <!-- Desktop Left Collapsible Sidebar -->
+      <aside id="sidebar" class="sidebar" aria-label="Asosiy navigatsiya">
+        <div class="sidebar-top">
+          <div class="sidebar-header">
+            <div class="brand">
+              <div class="brand-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 10v6M2 10l10-5 10 5-10 5z"/><path d="M6 12v5c3 3 9 3 12 0v-5"/></svg>
+              </div>
+              <span class="brand-name">ImtihonPro</span>
+            </div>
+            <button id="btn-sidebar-collapse" type="button" class="icon-btn" style="width:32px;height:32px;" aria-label="Yon panelni yig'ish">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+          </div>
+
+          <nav class="sidebar-nav">
+            <button type="button" class="sidebar-link active" data-nav="dashboard">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+              <span class="nav-label" data-i18n="nav_home">Asosiy</span>
+            </button>
+            <button type="button" class="sidebar-link" data-nav="catalog">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+              <span class="nav-label" data-i18n="nav_subjects">Fanlar</span>
+            </button>
+            <button type="button" class="sidebar-link" data-nav="duel">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+              <span class="nav-label" data-i18n="nav_duel">Duel</span>
+            </button>
+            <button type="button" class="sidebar-link" data-nav="cert-form">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+              <span class="nav-label" data-i18n="nav_cert">Sertifikat</span>
+            </button>
+            <button type="button" class="sidebar-link" data-nav="profile">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              <span class="nav-label" data-i18n="nav_profile">Profil</span>
+            </button>
+          </nav>
+        </div>
+
+        <div class="sidebar-tg-card">
+          <div class="text-xs font-semibold" data-i18n="tg_card_title">Telegram Mini App</div>
+          <div class="text-xs text-muted" data-i18n="tg_card_sub">Sinxronlashgan hisob</div>
+        </div>
+      </aside>
+
+      <!-- Content Wrapper -->
+      <div class="content-wrap">
+        <!-- Sticky Top Bar -->
+        <header class="topbar">
+          <div class="topbar-row">
+            <div class="topbar-left">
+              <div id="topbar-avatar" class="avatar">AK</div>
+              <div style="min-width:0;">
+                <div id="topbar-greeting" class="font-display font-semibold text-base" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Salom, Aziza!</div>
+                <div id="topbar-role" class="text-xs text-secondary" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">9-sinf o'quvchisi</div>
+              </div>
+            </div>
+            <div class="topbar-right">
+              <button type="button" class="icon-btn js-theme-toggle" aria-label="Tungi rejim"></button>
+              <button id="btn-notifications" type="button" class="icon-btn" aria-label="Bildirishnomalar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+                <span id="notif-dot" class="notif-dot"></span>
+              </button>
+              <button type="button" class="icon-btn" data-nav="profile" aria-label="Sozlamalar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="gamification-row">
+            <span class="pill pill-amber">🔥 <span id="stat-streak">7</span> <span data-i18n="streak_days">kun</span></span>
+            <span class="pill pill-amber">⚡ <span id="stat-xp">1,240</span> XP</span>
+          </div>
+        </header>
+
+        <main class="page-body">
+          <!-- ==================== 3. MAIN DASHBOARD ==================== -->
+          <section id="screen-dashboard" class="screen">
+            <div class="flex-col gap-5">
+              <!-- Hero Daily Goal Card -->
+              <div class="card hero-card">
+                <div class="hero-card-info flex-col gap-3">
+                  <div class="hero-top">
+                    <div>
+                      <span class="text-xs font-semibold text-success" data-i18n="daily_goal">Kunlik maqsad</span>
+                      <h1 class="text-lg font-bold mt-1" data-i18n="todays_quick_test">Bugungi tezkor test</h1>
+                    </div>
+                    <span class="pill pill-success"><span id="hero-ratio">7 / 10</span> <span data-i18n="questions_ratio">savol</span></span>
+                  </div>
+                  <div>
+                    <div class="progress-track">
+                      <div id="hero-progress-fill" class="progress-fill" style="width: 70%;"></div>
+                    </div>
+                    <div class="hero-progress-meta">
+                      <span><span id="hero-pct">70%</span> <span data-i18n="completed_pct">bajarildi</span></span>
+                      <span>+50 XP <span data-i18n="xp_reward">mukofot</span></span>
+                    </div>
+                  </div>
+                </div>
+                <div class="hero-card-cta">
+                  <button id="btn-hero-start" type="button" class="btn btn-primary btn-block">
+                    <span data-i18n="continue_test">Testni davom ettirish</span>
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 2x2 / 4-col Primary Mode Cards -->
+              <div class="flex-col gap-3">
+                <h2 class="text-base font-semibold" data-i18n="practice_modes">Mashg'ulot turlari</h2>
+                <div class="mode-grid">
+                  <button type="button" class="mode-card" data-quick-mode="timed">
+                    <div class="icon-box icon-box-primary">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    </div>
+                    <div>
+                      <div class="mode-card-title" data-i18n="mode_timed">Test boshlash</div>
+                      <div class="mode-card-sub" data-i18n="mode_timed_sub">Vaqtli sinov</div>
+                    </div>
+                  </button>
+
+                  <button type="button" class="mode-card" data-quick-mode="practice">
+                    <div class="icon-box icon-box-success">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></svg>
+                    </div>
+                    <div>
+                      <div class="mode-card-title" data-i18n="mode_practice">Izohli mashq</div>
+                      <div class="mode-card-sub" data-i18n="mode_practice_sub">Yechimlar bilan</div>
+                    </div>
+                  </button>
+
+                  <button type="button" class="mode-card" data-nav="duel">
+                    <div class="icon-box icon-box-amber">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    </div>
+                    <div>
+                      <div class="mode-card-title" data-i18n="mode_duel">Do'st bilan duel</div>
+                      <div class="mode-card-sub" data-i18n="mode_duel_sub">1v1 bellashuv</div>
+                    </div>
+                  </button>
+
+                  <button type="button" class="mode-card" data-nav="cert-form">
+                    <div class="icon-box icon-box-primary">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+                    </div>
+                    <div>
+                      <div class="mode-card-title" data-i18n="mode_certs">Mening sertifikatlarim</div>
+                      <div class="mode-card-sub"><span id="dash-cert-count">1</span> <span data-i18n="active_count">ta faol</span></div>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              <!-- 9 Subject Chips -->
+              <div class="flex-col gap-3">
+                <div class="flex items-center justify-between">
+                  <h2 class="text-base font-semibold" data-i18n="subjects_title">Fanlar</h2>
+                  <button type="button" class="text-xs font-semibold text-primary" data-nav="catalog" data-i18n="see_all_9">Barcha 9 ta fan</button>
+                </div>
+                <div id="dashboard-subject-chips" class="subject-chips"></div>
+              </div>
+
+              <!-- Bottom Grid: Top Learners + Invite Banner -->
+              <div class="dashboard-bottom-grid">
+                <div class="card flex-col gap-3">
+                  <div class="flex items-center justify-between">
+                    <h2 class="text-base font-semibold" data-i18n="top_learners">Top o'quvchilar</h2>
+                    <button type="button" class="text-xs font-semibold text-primary" data-nav="leaderboard" data-i18n="weekly">Haftalik reyting</button>
+                  </div>
+                  <div id="dashboard-leaderboard"></div>
+                </div>
+
+                <div class="invite-banner">
+                  <div class="invite-banner-left">
+                    <div class="icon-box icon-box-primary-solid">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12v10H4V12"/><path d="M2 7h20v5H2z"/><path d="M12 22V7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>
+                    </div>
+                    <div>
+                      <div class="font-display font-semibold text-base" style="color: var(--primary-deep);" data-i18n="invite_title">Do'stingni taklif qil (+XP)</div>
+                      <div class="text-xs mt-1" style="color: var(--primary-deep); opacity: 0.85;" data-i18n="invite_desc">Har bir do'stingiz ro'yxatdan o'tganda +250 XP mukofot oling</div>
+                    </div>
+                  </div>
+                  <button type="button" class="btn btn-primary btn-pill btn-sm" data-nav="referral" data-i18n="invite_send">Taklif yuborish</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- ==================== 4. FANLAR KATALOGI ==================== -->
+          <section id="screen-catalog" class="screen">
+            <div class="flex-col gap-4">
+              <div class="sub-header">
+                <div class="sub-header-left">
+                  <button type="button" class="back-btn js-back" data-fallback="dashboard">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="back">Orqaga</span>
+                  </button>
+                  <h1 class="text-lg font-bold" data-i18n="catalog_title">Fanlar katalogi</h1>
+                </div>
+              </div>
+
+              <div class="search-wrap">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <input id="catalog-search" type="search" class="input" data-i18n-placeholder="search_subject" placeholder="Fan nomini qidiring..." />
+              </div>
+
+              <div id="catalog-tabs" class="tabs" role="tablist">
+                <button type="button" class="tab-btn active" data-cat="all" data-i18n="cat_all">Barchasi</button>
+                <button type="button" class="tab-btn" data-cat="exact" data-i18n="cat_exact">Aniq fanlar</button>
+                <button type="button" class="tab-btn" data-cat="natural" data-i18n="cat_natural">Tabiiy fanlar</button>
+                <button type="button" class="tab-btn" data-cat="humanities" data-i18n="cat_humanities">Gumanitar</button>
+                <button type="button" class="tab-btn" data-cat="lang" data-i18n="cat_lang">Tillar</button>
+              </div>
+
+              <div id="catalog-grid" class="subjects-grid"></div>
+            </div>
+          </section>
+
+          <!-- ==================== 5. TEST SETUP ==================== -->
+          <section id="screen-test-setup" class="screen">
+            <div class="flex-col gap-4" style="max-width: 680px;">
+              <div class="sub-header">
+                <div class="sub-header-left">
+                  <button type="button" class="back-btn js-back" data-fallback="catalog">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="back">Orqaga</span>
+                  </button>
+                  <h1 class="text-lg font-bold" data-i18n="setup_title">Test sozlamalari</h1>
+                </div>
+              </div>
+              <div id="test-setup-content" class="flex-col gap-4"></div>
+            </div>
+          </section>
+
+          <!-- ==================== 6. ACTIVE QUIZ ==================== -->
+          <section id="screen-quiz" class="screen">
+            <div class="flex-col gap-4" style="max-width: 760px;">
+              <div class="sub-header">
+                <div class="sub-header-left">
+                  <button type="button" class="back-btn js-back" data-fallback="dashboard">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="back">Orqaga</span>
+                  </button>
+                  <span id="quiz-subject-title" class="font-display font-semibold text-base">Matematika</span>
+                </div>
+                <span id="quiz-timer" class="pill pill-amber">05:00</span>
+              </div>
+              <div id="quiz-content" class="flex-col gap-4"></div>
+            </div>
+          </section>
+
+          <!-- ==================== 7. TEST RESULT & REVIEW ==================== -->
+          <section id="screen-result" class="screen">
+            <div class="flex-col gap-4" style="max-width: 760px;">
+              <div class="sub-header">
+                <div class="sub-header-left">
+                  <button type="button" class="back-btn js-back" data-fallback="dashboard">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="back">Orqaga</span>
+                  </button>
+                  <h1 class="text-lg font-bold" data-i18n="result_title">Test natijasi</h1>
+                </div>
+              </div>
+              <div id="result-content" class="flex-col gap-4"></div>
+            </div>
+          </section>
+
+          <!-- ==================== 8. DUEL LOBBY ==================== -->
+          <section id="screen-duel" class="screen">
+            <div class="flex-col gap-4">
+              <div class="sub-header">
+                <div class="sub-header-left">
+                  <button type="button" class="back-btn js-back" data-fallback="dashboard">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="back">Orqaga</span>
+                  </button>
+                  <h1 class="text-lg font-bold" data-i18n="duel_title">Do'st bilan duel (1v1)</h1>
+                </div>
+                <button type="button" class="btn btn-soft btn-pill btn-sm" data-nav="referral" data-i18n="referral_title">Referal</button>
+              </div>
+              <div id="duel-lobby-content" class="flex-col gap-4"></div>
+            </div>
+          </section>
+
+          <!-- ==================== 9. LIVE DUEL MATCH ==================== -->
+          <section id="screen-duel-match" class="screen">
+            <div class="flex-col gap-4" style="max-width: 760px;">
+              <div class="sub-header">
+                <div class="sub-header-left">
+                  <button type="button" class="back-btn js-back" data-fallback="duel">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="back">Orqaga</span>
+                  </button>
+                  <span class="pill pill-danger">● LIVE</span>
+                </div>
+                <span id="duel-timer" class="pill pill-amber">00:15</span>
+              </div>
+              <div id="duel-match-content" class="flex-col gap-4"></div>
+            </div>
+          </section>
+
+          <!-- ==================== 10. REFERRAL & DO'STLAR ==================== -->
+          <section id="screen-referral" class="screen">
+            <div class="flex-col gap-4" style="max-width: 760px;">
+              <div class="sub-header">
+                <div class="sub-header-left">
+                  <button type="button" class="back-btn js-back" data-fallback="dashboard">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="back">Orqaga</span>
+                  </button>
+                  <h1 class="text-lg font-bold" data-i18n="referral_title">Referal & Do'stlar</h1>
+                </div>
+              </div>
+              <div id="referral-content" class="flex-col gap-4"></div>
+            </div>
+          </section>
+
+          <!-- ==================== 11. LEADERBOARD ==================== -->
+          <section id="screen-leaderboard" class="screen">
+            <div class="flex-col gap-4" style="max-width: 760px;">
+              <div class="sub-header">
+                <div class="sub-header-left">
+                  <button type="button" class="back-btn js-back" data-fallback="dashboard">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="back">Orqaga</span>
+                  </button>
+                  <h1 class="text-lg font-bold" data-i18n="leaderboard_title">Reyting jadvali</h1>
+                </div>
+              </div>
+              <div id="leaderboard-content" class="flex-col gap-4"></div>
+            </div>
+          </section>
+
+          <!-- ==================== 12. CERTIFICATE FORM ==================== -->
+          <section id="screen-cert-form" class="screen">
+            <div class="flex-col gap-4">
+              <div class="sub-header flex-wrap">
+                <div class="sub-header-left">
+                  <button type="button" class="back-btn js-back" data-fallback="dashboard">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="back">Orqaga</span>
+                  </button>
+                  <h1 class="text-lg font-bold" data-i18n="cert_title">Sertifikatlar</h1>
+                </div>
+                <div class="flex gap-2">
+                  <button type="button" class="btn btn-secondary btn-pill btn-sm" data-nav="cert-templates" data-i18n="view_templates">Shablonlar</button>
+                  <button type="button" class="btn btn-soft btn-pill btn-sm" data-nav="verify" data-i18n="verify_cert">QR tekshirish</button>
+                </div>
+              </div>
+              <div id="cert-form-content" class="flex-col gap-4"></div>
+            </div>
+          </section>
+
+          <!-- ==================== 13. CERTIFICATE TEMPLATES ==================== -->
+          <section id="screen-cert-templates" class="screen">
+            <div class="flex-col gap-4">
+              <div class="sub-header">
+                <div class="sub-header-left">
+                  <button type="button" class="back-btn js-back" data-fallback="cert-form">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="back">Orqaga</span>
+                  </button>
+                  <h1 class="text-lg font-bold" data-i18n="cert_template_style">Shablon uslubi</h1>
+                </div>
+              </div>
+              <div id="cert-templates-content" class="flex-col gap-4"></div>
+            </div>
+          </section>
+
+          <!-- ==================== 14. QR VERIFICATION ==================== -->
+          <section id="screen-verify" class="screen">
+            <div class="flex-col gap-4" style="max-width: 720px;">
+              <div class="sub-header">
+                <div class="sub-header-left">
+                  <button type="button" class="back-btn js-back" data-fallback="cert-form">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="back">Orqaga</span>
+                  </button>
+                  <h1 class="text-lg font-bold" data-i18n="verify_title">Sertifikatni tekshirish</h1>
+                </div>
+              </div>
+              <div id="verify-content" class="flex-col gap-4"></div>
+            </div>
+          </section>
+
+          <!-- ==================== 15. PROFILE & SETTINGS ==================== -->
+          <section id="screen-profile" class="screen">
+            <div class="flex-col gap-4" style="max-width: 760px;">
+              <div class="sub-header">
+                <div class="sub-header-left">
+                  <button type="button" class="back-btn js-back" data-fallback="dashboard">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+                    <span data-i18n="back">Orqaga</span>
+                  </button>
+                  <h1 class="text-lg font-bold" data-i18n="profile_title">Profil va sozlamalar</h1>
+                </div>
+                <a href="admin.html" class="btn btn-soft btn-pill btn-sm" data-i18n="admin_panel_link">Admin panel</a>
+              </div>
+
+              <!-- Profile Header & Stats -->
+              <div class="card flex-col gap-4">
+                <div class="flex items-center gap-3">
+                  <div id="profile-avatar" class="avatar avatar-lg">AK</div>
+                  <div>
+                    <h2 id="profile-name-display" class="text-lg font-bold">Aziza Karimova</h2>
+                    <div id="profile-role-display" class="text-sm text-secondary">9-sinf o'quvchisi</div>
+                  </div>
+                </div>
+                <div class="stats-grid-3">
+                  <div class="stat-box">
+                    <div id="profile-xp" class="font-display font-bold text-lg text-primary">1,240</div>
+                    <div class="text-xs text-muted" data-i18n="total_xp">Jami XP</div>
+                  </div>
+                  <div class="stat-box">
+                    <div id="profile-tests" class="font-display font-bold text-lg text-success">18</div>
+                    <div class="text-xs text-muted" data-i18n="tests_solved">Yechilgan testlar</div>
+                  </div>
+                  <div class="stat-box">
+                    <div id="profile-acc" class="font-display font-bold text-lg text-amber">82%</div>
+                    <div class="text-xs text-muted" data-i18n="accuracy">Aniqlik</div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Track & Grade Editor -->
+              <div class="card flex-col gap-3">
+                <h2 class="text-base font-semibold" data-i18n="edu_track">Ta'lim yo'nalishi va sinf</h2>
+                <div class="field">
+                  <label for="profile-name-input" data-i18n="your_name">Ism va familiyangiz</label>
+                  <input id="profile-name-input" type="text" class="input" />
+                </div>
+                <div class="stats-grid-2">
+                  <div class="field">
+                    <label for="profile-role-select" data-i18n="who_are_you">Maqom</label>
+                    <select id="profile-role-select" class="select">
+                      <option value="school" data-i18n="role_school">Maktab o'quvchisi</option>
+                      <option value="applicant" data-i18n="role_applicant">Abituriyent</option>
+                      <option value="cert" data-i18n="role_cert">Sertifikatga tayyorlanuvchi</option>
+                    </select>
+                  </div>
+                  <div class="field" id="profile-grade-wrap">
+                    <label for="profile-grade-select" data-i18n="select_grade">Sinf</label>
+                    <select id="profile-grade-select" class="select">
+                      <option value="5">5-sinf</option>
+                      <option value="6">6-sinf</option>
+                      <option value="7">7-sinf</option>
+                      <option value="8">8-sinf</option>
+                      <option value="9">9-sinf</option>
+                      <option value="10">10-sinf</option>
+                      <option value="11">11-sinf</option>
+                    </select>
+                  </div>
+                </div>
+                <button id="btn-save-profile" type="button" class="btn btn-primary btn-pill btn-sm" style="align-self: flex-start;" data-i18n="save">Saqlash</button>
+              </div>
+
+              <!-- Language & Appearance -->
+              <div class="card flex-col">
+                <h2 class="text-base font-semibold mb-2" data-i18n="interface_lang">Interfeys tili</h2>
+                <div class="setting-row">
+                  <span class="font-medium" data-i18n="interface_lang">Interfeys tili</span>
+                  <div class="flex gap-2">
+                    <button type="button" class="tab-btn js-set-lang" data-set-lang="uz">UZ</button>
+                    <button type="button" class="tab-btn js-set-lang" data-set-lang="ru">RU</button>
+                    <button type="button" class="tab-btn js-set-lang" data-set-lang="en">EN</button>
+                  </div>
+                </div>
+                <div class="setting-row">
+                  <span class="font-medium" data-i18n="dark_mode">Tungi rejim</span>
+                  <label class="switch">
+                    <input id="profile-dark-switch" type="checkbox" />
+                    <span class="switch-slider"></span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Promo Code -->
+              <div class="card flex-col gap-3">
+                <h2 class="text-base font-semibold" data-i18n="promo_code">Promo-kod</h2>
+                <div class="flex gap-2">
+                  <input id="promo-input" type="text" class="input" data-i18n-placeholder="promo_placeholder" placeholder="IMTIHON2026" style="text-transform: uppercase;" />
+                  <button id="btn-apply-promo" type="button" class="btn btn-primary btn-pill" data-i18n="apply_promo">Faollashtirish</button>
+                </div>
+              </div>
+
+              <!-- Notifications -->
+              <div class="card flex-col">
+                <h2 class="text-base font-semibold" data-i18n="notifications">Bildirishnomalar</h2>
+                <div class="setting-row">
+                  <span data-i18n="notif_daily">Kunlik eslatmalar</span>
+                  <label class="switch"><input id="notif-daily" type="checkbox" checked /><span class="switch-slider"></span></label>
+                </div>
+                <div class="setting-row">
+                  <span data-i18n="notif_duel">Duel takliflari</span>
+                  <label class="switch"><input id="notif-duel" type="checkbox" checked /><span class="switch-slider"></span></label>
+                </div>
+                <div class="setting-row">
+                  <span data-i18n="notif_ads">Yangiliklar va turnirlar</span>
+                  <label class="switch"><input id="notif-ads" type="checkbox" checked /><span class="switch-slider"></span></label>
+                </div>
+              </div>
+
+              <!-- Saved Certificates Gallery -->
+              <div class="card flex-col gap-3">
+                <h2 class="text-base font-semibold" data-i18n="saved_certs">Saqlangan sertifikatlar</h2>
+                <div id="profile-certs-list" class="flex-col gap-2"></div>
+              </div>
+
+              <button id="btn-reset-data" type="button" class="btn btn-secondary btn-pill btn-sm" style="align-self: flex-start;" data-i18n="reset_data">Demo ma'lumotlarni tozalash</button>
+            </div>
+          </section>
+        </main>
+      </div>
+
+      <!-- Mobile Bottom Nav -->
+      <nav class="bottom-nav" aria-label="Pastki navigatsiya">
+        <button type="button" class="bottom-nav-btn active" data-nav="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          <span data-i18n="nav_home">Asosiy</span>
+        </button>
+        <button type="button" class="bottom-nav-btn" data-nav="catalog">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+          <span data-i18n="nav_subjects">Fanlar</span>
+        </button>
+        <button type="button" class="bottom-nav-btn" data-nav="duel">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+          <span data-i18n="nav_duel">Duel</span>
+        </button>
+        <button type="button" class="bottom-nav-btn" data-nav="cert-form">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+          <span data-i18n="nav_cert">Sertifikat</span>
+        </button>
+        <button type="button" class="bottom-nav-btn" data-nav="profile">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          <span data-i18n="nav_profile">Profil</span>
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <!-- Notifications Modal -->
+  <div id="notif-modal" class="overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal">
+      <div class="modal-header">
+        <h2 class="text-lg font-bold" data-i18n="notifications">Bildirishnomalar</h2>
+        <button type="button" class="icon-btn js-close-modal" data-target="notif-modal" aria-label="Close">×</button>
+      </div>
+      <div id="notif-list" class="flex-col gap-3"></div>
+    </div>
+  </div>
+
+  <!-- Generic Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Zero-bloat Vanilla JS Modules -->
+  <script src="js/i18n.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/quiz.js" defer></script>
+  <script src="js/cert.js" defer></script>
+  <script src="js/duel.js" defer></script>
+  <script src="js/app.js" defer></script>
+</body>
+</html>

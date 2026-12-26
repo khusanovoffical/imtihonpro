@@ -1,0 +1,48 @@
+name: Auto Update Tests (Gemini AI)
+
+on:
+  schedule:
+    # Runs every Sunday at 03:00 UTC (08:00 Tashkent)
+    - cron: "0 3 * * 0"
+  workflow_dispatch:
+    inputs:
+      questions_per_subject:
+        description: "Number of new questions per subject"
+        required: false
+        default: "2"
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install lightweight dependency
+        run: pip install -r scripts/requirements.txt
+
+      - name: Generate & validate fresh questions
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          QUESTIONS_PER_SUBJECT: ${{ github.event.inputs.questions_per_subject || '2' }}
+        run: python scripts/generate_tests.py
+
+      - name: Commit updated tests.json
+        run: |
+          if [ -n "$(git status --porcelain data/tests.json)" ]; then
+            git config user.name "ImtihonPro Bot"
+            git config user.email "bot@imtihonpro.local"
+            git add data/tests.json
+            git commit -m "chore(tests): auto-add fresh AI questions for 9 subjects"
+            git push
+          else
+            echo "No changes to commit."
+          fi

@@ -1,0 +1,438 @@
+{
+  "version": "1.0.0",
+  "updatedAt": "2026-12-26T16:00:00Z",
+  "subjects": {
+    "matematika": [
+      {
+        "id": "mat-1",
+        "grade": [7, 8, 9, 10, 11],
+        "difficulty": "easy",
+        "question": "To'g'ri burchakli uchburchakning katetlari 6 sm va 8 sm ga teng. Gipotenuza uzunligini toping.",
+        "options": ["9 sm", "10 sm", "12 sm", "14 sm"],
+        "answer": 1,
+        "explanation": "Pifagor teoremasiga ko'ra: c² = a² + b² = 6² + 8² = 36 + 64 = 100. Demak, c = √100 = 10 sm."
+      },
+      {
+        "id": "mat-2",
+        "grade": [6, 7, 8, 9],
+        "difficulty": "easy",
+        "question": "Agar 3x + 7 = 22 bo'lsa, 2x - 1 ifodaning qiymatini toping.",
+        "options": ["7", "8", "9", "11"],
+        "answer": 2,
+        "explanation": "3x = 22 - 7 = 15, demak x = 5. Unda 2x - 1 = 2·5 - 1 = 9."
+      },
+      {
+        "id": "mat-3",
+        "grade": [8, 9, 10, 11],
+        "difficulty": "medium",
+        "question": "x² - 5x + 6 = 0 kvadrat tenglamaning ildizlari yig'indisini toping.",
+        "options": ["-5", "5", "6", "-6"],
+        "answer": 1,
+        "explanation": "Viyet teoremasiga ko'ra, x² + px + q = 0 tenglamada x₁ + x₂ = -p. Bu yerda -(-5) = 5."
+      },
+      {
+        "id": "mat-4",
+        "grade": [5, 6, 7, 8],
+        "difficulty": "easy",
+        "question": "240 sonining 25% ini toping.",
+        "options": ["40", "50", "60", "80"],
+        "answer": 2,
+        "explanation": "25% bu to'rtdan bir qism (1/4). Demak, 240 ÷ 4 = 60."
+      },
+      {
+        "id": "mat-5",
+        "grade": [9, 10, 11],
+        "difficulty": "medium",
+        "question": "sin²(30°) + cos²(30°) ifodaning qiymati nechaga teng?",
+        "options": ["0", "0.5", "1", "√3/2"],
+        "answer": 2,
+        "explanation": "Asosiy trigonometrik ayniyatga ko'ra, har qanday α burchak uchun sin²α + cos²α = 1."
+      },
+      {
+        "id": "mat-6",
+        "grade": [10, 11],
+        "difficulty": "hard",
+        "question": "log₂(32) + log₃(9) ifodaning qiymatini toping.",
+        "options": ["5", "6", "7", "8"],
+        "answer": 2,
+        "explanation": "log₂(32) = log₂(2⁵) = 5, log₃(9) = log₃(3²) = 2. Yig'indisi: 5 + 2 = 7."
+      }
+    ],
+    "ona_tili": [
+      {
+        "id": "ona-1",
+        "grade": [5, 6, 7, 8, 9],
+        "difficulty": "easy",
+        "question": "O'zbek tilida nechta unli tovush mavjud?",
+        "options": ["5 ta", "6 ta", "7 ta", "8 ta"],
+        "answer": 1,
+        "explanation": "Hozirgi o'zbek adabiy tilida 6 ta unli tovush bor: a, o, i, u, o', e."
+      },
+      {
+        "id": "ona-2",
+        "grade": [7, 8, 9, 10, 11],
+        "difficulty": "medium",
+        "question": "Qaysi qatorda faqat tub otlar berilgan?",
+        "options": ["kitob, qalam, daftar", "yozuvchi, gulchi, bog'bon", "do'stlik, tinchlik, birlik", "gulzor, maktabcha, uycha"],
+        "answer": 0,
+        "explanation": "Tub otlar yasovchi qo'shimchasiz so'zlardir: kitob, qalam, daftar. Qolgan qatorlardagi so'zlar yasama."
+      },
+      {
+        "id": "ona-3",
+        "grade": [8, 9, 10, 11],
+        "difficulty": "medium",
+        "question": "«Alisher Navoiy — o'zbek adabiy tilining asoschisi.» Gapdagi tire qaysi holatda qo'yilgan?",
+        "options": ["Uyushiq bo'laklar orasida", "Ega va ot-kesim orasida", "Undalma bilan", "Kirish so'z bilan"],
+        "answer": 1,
+        "explanation": "Ega va ot-kesim bosh kelishikdagi ot bilan ifodalanganda, ular orasiga tire qo'yiladi."
+      },
+      {
+        "id": "ona-4",
+        "grade": [6, 7, 8, 9],
+        "difficulty": "easy",
+        "question": "«Tez» so'zining antonimini toping.",
+        "options": ["chaqqon", "sekin", "yengil", "baland"],
+        "answer": 1,
+        "explanation": "Antonimlar qarama-qarshi ma'noli so'zlardir. «Tez» so'zining antonimi — «sekin»."
+      },
+      {
+        "id": "ona-5",
+        "grade": [9, 10, 11],
+        "difficulty": "hard",
+        "question": "Qaysi gapda sifatdosh oborot qo'llanilgan?",
+        "options": ["Men ertaga kutubxonaga boraman.", "Kecha o'qigan kitobim menga juda yoqdi.", "U tez yugurib keldi.", "Dars tugagach, uyga qaytdik."],
+        "answer": 1,
+        "explanation": "«Kecha o'qigan» birikmasi -gan qo'shimchali sifatdosh bilan shakllangan sifatdosh oborotidir."
+      }
+    ],
+    "ingliz_tili": [
+      {
+        "id": "eng-1",
+        "grade": [5, 6, 7, 8],
+        "difficulty": "easy",
+        "question": "Choose the correct form: She ___ to school every morning.",
+        "options": ["go", "goes", "going", "gone"],
+        "answer": 1,
+        "explanation": "Present Simple zamonida 3-shaxs birlik (he, she, it) bilan fe'lga -s/-es qo'shiladi: She goes."
+      },
+      {
+        "id": "eng-2",
+        "grade": [7, 8, 9, 10],
+        "difficulty": "medium",
+        "question": "Select the correct option: I have lived in Tashkent ___ 2019.",
+        "options": ["for", "since", "during", "from"],
+        "answer": 1,
+        "explanation": "Aniq boshlanish nuqtasi (yil, sana) oldidan Present Perfect bilan «since» ishlatiladi."
+      },
+      {
+        "id": "eng-3",
+        "grade": [9, 10, 11],
+        "difficulty": "hard",
+        "question": "Choose the third conditional sentence:",
+        "options": ["If I study, I will pass.", "If I studied, I would pass.", "If I had studied, I would have passed.", "If I study, I pass."],
+        "answer": 2,
+        "explanation": "Third Conditional tuzilishi: If + Past Perfect (had + V3), would have + V3."
+      },
+      {
+        "id": "eng-4",
+        "grade": [6, 7, 8, 9],
+        "difficulty": "easy",
+        "question": "What is the synonym of «important»?",
+        "options": ["tiny", "crucial", "boring", "silent"],
+        "answer": 1,
+        "explanation": "«Crucial» so'zi «muhim, hal qiluvchi» ma'nosida «important» so'zining sinonimidir."
+      },
+      {
+        "id": "eng-5",
+        "grade": [8, 9, 10, 11],
+        "difficulty": "medium",
+        "question": "Passive voice: The book ___ by millions of people.",
+        "options": ["reads", "is read", "reading", "has read"],
+        "answer": 1,
+        "explanation": "Passive Voice tuzilishi: be + V3. Kitob o'qiladi — The book is read."
+      }
+    ],
+    "informatika": [
+      {
+        "id": "inf-1",
+        "grade": [5, 6, 7, 8],
+        "difficulty": "easy",
+        "question": "1 bayt necha bitga teng?",
+        "options": ["4 bit", "8 bit", "16 bit", "1024 bit"],
+        "answer": 1,
+        "explanation": "Axborot o'lchov birligiga ko'ra, 1 bayt = 8 bit."
+      },
+      {
+        "id": "inf-2",
+        "grade": [8, 9, 10, 11],
+        "difficulty": "medium",
+        "question": "O'nlik sanoq tizimidagi 13 soni ikkilik tizimda qanday yoziladi?",
+        "options": ["1011", "1101", "1110", "1001"],
+        "answer": 1,
+        "explanation": "13 = 8 + 4 + 0 + 1 = 2³ + 2² + 0·2¹ + 2⁰ = 1101₂."
+      },
+      {
+        "id": "inf-3",
+        "grade": [7, 8, 9, 10],
+        "difficulty": "easy",
+        "question": "HTML qisqartmasi nimani anglatadi?",
+        "options": ["HyperText Markup Language", "High Transfer Mail Link", "Home Tool Modern Language", "Hyper Tool Machine Logic"],
+        "answer": 0,
+        "explanation": "HTML — HyperText Markup Language, ya'ni gipermatnni belgilash tili."
+      },
+      {
+        "id": "inf-4",
+        "grade": [9, 10, 11],
+        "difficulty": "medium",
+        "question": "Python tilida `print(2 ** 3)` natijasi nima bo'ladi?",
+        "options": ["6", "8", "9", "5"],
+        "answer": 1,
+        "explanation": "Python'da `**` operatori darajaga ko'tarishni bildiradi: 2³ = 8."
+      },
+      {
+        "id": "inf-5",
+        "grade": [10, 11],
+        "difficulty": "hard",
+        "question": "Ikkilik qidiruv (Binary Search) algoritmining vaqt murakkabligi qanday?",
+        "options": ["O(1)", "O(log n)", "O(n)", "O(n²)"],
+        "answer": 1,
+        "explanation": "Binary Search har qadamda qidiruv oralig'ini ikki baravar qisqartiradi, shuning uchun O(log n)."
+      }
+    ],
+    "biologiya": [
+      {
+        "id": "bio-1",
+        "grade": [6, 7, 8, 9],
+        "difficulty": "easy",
+        "question": "Hujayraning «energetik stansiyasi» deb qaysi organoid ataladi?",
+        "options": ["Yadro", "Mitoxondriya", "Ribosoma", "Golji apparati"],
+        "answer": 1,
+        "explanation": "Mitoxondriyalarda hujayra uchun asosiy energiya manbai bo'lgan ATF sintezlanadi."
+      },
+      {
+        "id": "bio-2",
+        "grade": [7, 8, 9, 10],
+        "difficulty": "easy",
+        "question": "Fotosintez jarayonida o'simliklar qaysi gazni yutadi?",
+        "options": ["Kislorod", "Karbonat angidrid", "Azot", "Vodorod"],
+        "answer": 1,
+        "explanation": "O'simliklar yorug'lik ta'sirida karbonat angidrid (CO₂) va suvdan organik modda hosil qilib, kislorod (O₂) chiqaradi."
+      },
+      {
+        "id": "bio-3",
+        "grade": [8, 9, 10, 11],
+        "difficulty": "medium",
+        "question": "Odam organizmida qonning qaysi guruhi universal donor hisoblanadi?",
+        "options": ["I (0)", "II (A)", "III (B)", "IV (AB)"],
+        "answer": 0,
+        "explanation": "I (0) guruhli qonda A va B antigenlari bo'lmagani uchun boshqa guruhlarga (mos rezus bilan) quyish mumkin."
+      },
+      {
+        "id": "bio-4",
+        "grade": [9, 10, 11],
+        "difficulty": "medium",
+        "question": "DNK qo'sh spirali modelini qaysi olimlar kashf etgan?",
+        "options": ["Darvin va Mendel", "Uotson va Krik", "Paster va Kox", "Pavlov va Sechenov"],
+        "answer": 1,
+        "explanation": "1953-yilda Jeyms Uotson va Frensis Krik DNK ning qo'sh spiral tuzilishini taklif qilishgan."
+      },
+      {
+        "id": "bio-5",
+        "grade": [10, 11],
+        "difficulty": "hard",
+        "question": "RNK tarkibida timin o'rniga qaysi azotli asos bo'ladi?",
+        "options": ["Adenin", "Guanin", "Sitozin", "Uratsil"],
+        "answer": 3,
+        "explanation": "DNK da A-T, G-C juftligi bo'lsa, RNK da timin (T) o'rnida uratsil (U) uchraydi."
+      }
+    ],
+    "tarix": [
+      {
+        "id": "tar-1",
+        "grade": [5, 6, 7, 8],
+        "difficulty": "easy",
+        "question": "Amir Temur nechanchi yilda tug'ilgan?",
+        "options": ["1330-yil", "1336-yil", "1340-yil", "1370-yil"],
+        "answer": 1,
+        "explanation": "Buyuk sarkarda Amir Temur 1336-yil 9-aprelda Kesh (hozirgi Shahrisabz) yaqinidagi Xo'ja Ilg'or qishlog'ida tug'ilgan."
+      },
+      {
+        "id": "tar-2",
+        "grade": [6, 7, 8, 9],
+        "difficulty": "easy",
+        "question": "O'zbekiston Respublikasi Mustaqilligi qachon e'lon qilingan?",
+        "options": ["1990-yil 20-iyun", "1991-yil 31-avgust", "1992-yil 8-dekabr", "1991-yil 18-noyabr"],
+        "answer": 1,
+        "explanation": "1991-yil 31-avgustda mustaqillik e'lon qilindi va 1-sentabr Mustaqillik kuni sifatida nishonlanadi."
+      },
+      {
+        "id": "tar-3",
+        "grade": [7, 8, 9, 10],
+        "difficulty": "medium",
+        "question": "Mirzo Ulug'bek rasadxonasi qaysi shaharda barpo etilgan?",
+        "options": ["Buxoro", "Xiva", "Samarqand", "Toshkent"],
+        "answer": 2,
+        "explanation": "Mirzo Ulug'bek 1420-yillarda Samarqand yaqinidagi Ko'hak tepaligida mashhur rasadxona qurdirgan."
+      },
+      {
+        "id": "tar-4",
+        "grade": [8, 9, 10, 11],
+        "difficulty": "medium",
+        "question": "O'zbekiston Respublikasi Konstitutsiyasi qachon qabul qilingan?",
+        "options": ["1991-yil 1-sentabr", "1992-yil 8-dekabr", "1992-yil 2-iyul", "1993-yil 1-yanvar"],
+        "answer": 1,
+        "explanation": "Asosiy Qonunimiz 1992-yil 8-dekabrda Oliy Kengashning XI sessiyasida qabul qilingan."
+      },
+      {
+        "id": "tar-5",
+        "grade": [9, 10, 11],
+        "difficulty": "hard",
+        "question": "Buyuk Ipak yo'li nechanchi asrda shakllangan?",
+        "options": ["Mil. avv. II asrda", "Milodiy V asrda", "Milodiy IX asrda", "Mil. avv. VI asrda"],
+        "answer": 0,
+        "explanation": "Buyuk Ipak yo'li Xitoy sayyohi Chjan Syan safaridan so'ng miloddan avvalgi II asrda shakllangan."
+      }
+    ],
+    "geografiya": [
+      {
+        "id": "geo-1",
+        "grade": [5, 6, 7, 8],
+        "difficulty": "easy",
+        "question": "Yer yuzidagi eng katta okean qaysi?",
+        "options": ["Atlantika", "Hind", "Tinch okeani", "Shimoliy Muz okeani"],
+        "answer": 2,
+        "explanation": "Tinch okeani maydoni ~178 mln km² bo'lib, dunyodagi eng katta va eng chuqur okeandir."
+      },
+      {
+        "id": "geo-2",
+        "grade": [6, 7, 8, 9],
+        "difficulty": "easy",
+        "question": "O'zbekiston Respublikasining poytaxti qaysi shahar?",
+        "options": ["Samarqand", "Toshkent", "Buxoro", "Andijon"],
+        "answer": 1,
+        "explanation": "Toshkent shahri 1930-yildan beri O'zbekistonning poytaxti hisoblanadi."
+      },
+      {
+        "id": "geo-3",
+        "grade": [7, 8, 9, 10],
+        "difficulty": "medium",
+        "question": "O'zbekiston nechta davlat bilan chegaradosh?",
+        "options": ["4 ta", "5 ta", "6 ta", "7 ta"],
+        "answer": 1,
+        "explanation": "O'zbekiston 5 ta davlat: Qozog'iston, Qirg'iziston, Tojikiston, Afg'oniston va Turkmaniston bilan chegaradosh."
+      },
+      {
+        "id": "geo-4",
+        "grade": [8, 9, 10, 11],
+        "difficulty": "medium",
+        "question": "Dunyodagi eng baland tog' cho'qqisi qaysi?",
+        "options": ["K2", "Elbrus", "Everest (Jomolungma)", "Kilimanjaro"],
+        "answer": 2,
+        "explanation": "Himolay tog'laridagi Everest cho'qqisi dengiz sathidan 8848.86 metr balandlikda joylashgan."
+      },
+      {
+        "id": "geo-5",
+        "grade": [9, 10, 11],
+        "difficulty": "hard",
+        "question": "Markaziy Osiyodagi eng uzun daryo qaysi?",
+        "options": ["Amudaryo", "Sirdaryo", "Zarafshon", "Ili"],
+        "answer": 1,
+        "explanation": "Sirdaryo (Norin bilan birga ~3019 km) uzunligi bo'yicha Markaziy Osiyoda birinchi o'rinda turadi."
+      }
+    ],
+    "kimyo": [
+      {
+        "id": "kim-1",
+        "grade": [7, 8, 9],
+        "difficulty": "easy",
+        "question": "Suvning kimyoviy formulasi qanday?",
+        "options": ["CO₂", "H₂O", "NaCl", "O₂"],
+        "answer": 1,
+        "explanation": "Suv molekulasi ikki vodorod (H) va bir kislorod (O) atomidan tashkil topgan: H₂O."
+      },
+      {
+        "id": "kim-2",
+        "grade": [7, 8, 9, 10],
+        "difficulty": "easy",
+        "question": "Oltinning kimyoviy belgisi qaysi?",
+        "options": ["Ag", "Au", "Fe", "Cu"],
+        "answer": 1,
+        "explanation": "Oltinning lotincha nomi «Aurum», shuning uchun kimyoviy belgisi — Au."
+      },
+      {
+        "id": "kim-3",
+        "grade": [8, 9, 10, 11],
+        "difficulty": "medium",
+        "question": "Davriy jadvalda kislorodning tartib raqami nechaga teng?",
+        "options": ["6", "7", "8", "16"],
+        "answer": 2,
+        "explanation": "Kislorod (O) Mendeleyev davriy jadvalida 8-o'rinda joylashgan, ya'ni yadrosida 8 ta proton bor."
+      },
+      {
+        "id": "kim-4",
+        "grade": [9, 10, 11],
+        "difficulty": "medium",
+        "question": "Neytral eritmaning pH qiymati nechaga teng?",
+        "options": ["0", "5", "7", "14"],
+        "answer": 2,
+        "explanation": "pH < 7 kislotali, pH = 7 neytral, pH > 7 ishqoriy muhitni bildiradi."
+      },
+      {
+        "id": "kim-5",
+        "grade": [10, 11],
+        "difficulty": "hard",
+        "question": "Avogadro doimiysi taxminan nechaga teng?",
+        "options": ["6.02 × 10²³ mol⁻¹", "3.14 × 10⁸ mol⁻¹", "9.81 × 10²² mol⁻¹", "1.6 × 10⁻¹⁹ mol⁻¹"],
+        "answer": 0,
+        "explanation": "1 mol moddada 6.02 × 10²³ ta zarracha (atom yoki molekula) mavjud."
+      }
+    ],
+    "fizika": [
+      {
+        "id": "fiz-1",
+        "grade": [6, 7, 8, 9],
+        "difficulty": "easy",
+        "question": "Kuchning Xalqaro birliklar tizimidagi (SI) o'lchov birligi nima?",
+        "options": ["Joul", "Nyuton", "Vatt", "Paskal"],
+        "answer": 1,
+        "explanation": "Kuch birligi Isaak Nyuton sharafiga Nyuton (N) deb ataladi."
+      },
+      {
+        "id": "fiz-2",
+        "grade": [7, 8, 9, 10],
+        "difficulty": "easy",
+        "question": "Nyutonning ikkinchi qonuni formulasini ko'rsating.",
+        "options": ["F = m · a", "E = m · c²", "v = s · t", "P = m · v"],
+        "answer": 0,
+        "explanation": "Jismga ta'sir etuvchi kuch massa va tezlanish ko'paytmasiga teng: F = m · a."
+      },
+      {
+        "id": "fiz-3",
+        "grade": [8, 9, 10, 11],
+        "difficulty": "medium",
+        "question": "Vakuumda yorug'lik tezligi taxminan nechaga teng?",
+        "options": ["300 km/s", "30 000 km/s", "300 000 km/s", "3 000 000 km/s"],
+        "answer": 2,
+        "explanation": "Vakuumda yorug'lik tezligi c ≈ 3 × 10⁸ m/s = 300 000 km/s."
+      },
+      {
+        "id": "fiz-4",
+        "grade": [8, 9, 10, 11],
+        "difficulty": "medium",
+        "question": "Om qonuniga ko'ra tok kuchi (I) nimaga teng?",
+        "options": ["I = U · R", "I = U / R", "I = R / U", "I = U + R"],
+        "answer": 1,
+        "explanation": "Zanjirning bir qismi uchun Om qonuni: I = U / R (kuchlanish / qarshilik)."
+      },
+      {
+        "id": "fiz-5",
+        "grade": [10, 11],
+        "difficulty": "hard",
+        "question": "Kinetik energiya formulasini toping.",
+        "options": ["mgh", "mv² / 2", "kx² / 2", "Fs"],
+        "answer": 1,
+        "explanation": "Harakatlanayotgan jismning kinetik energiyasi: Eₖ = mv² / 2."
+      }
+    ]
+  }
+}
