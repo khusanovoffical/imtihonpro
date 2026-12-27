@@ -1,5 +1,5 @@
 /* ==========================================================================
-   ImtihonPro — 1v1 Friend Duel ("Kod berish" / "Kod terish"),
+   ImtihonPro — live 10-player Duel rooms and referrals,
    Referral System & Leaderboard (Zero fake data)
    Pure Vanilla JS | Zero dependencies
    ========================================================================== */
@@ -9,6 +9,10 @@
   let duelCount = 5;
   let matchState = null;
   let matchTimer = null;
+  let roomTimer = null;
+  let roomPolling = false;
+  let activeRoom = null;
+  let isRoomHost = false;
   let lbTab = "weekly";
   let lbRegion = "all";
   let lbGrade = "all";
@@ -27,25 +31,118 @@
     }, 50);
   }
 
+  async function roomRequest(route, body) {
+    const api = Store.getApiBase();
+    if (!api) throw new Error("Duel serveri sozlanmagan.");
+    const response = await fetch(`${api}/api/duel/${route}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...Store.getAuthHeaders() },
+      body: JSON.stringify(body)
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.error || "Xona bilan bog'lanib bo'lmadi.");
+    return result;
+  }
+
+  function stopRoomPolling() {
+    if (roomTimer) clearInterval(roomTimer);
+    roomTimer = null;
+  }
+
+  function roomShareUrl(code) {
+    return Store.getBotUrl(`duel_${code}`);
+  }
+
+  function renderRoom(room) {
+    const status = document.getElementById("duel-room-state");
+    const start = document.getElementById("btn-start-duel-host");
+    if (!status || !room) return;
+    status.innerHTML = `
+      <div class="flex items-center justify-between gap-2">
+        <strong class="text-sm">${room.status === "waiting" ? "🟢 Kutish xonasi" : "⚡ O'yin boshlandi"}</strong>
+        <span class="pill pill-neutral">${room.players.length}/10 o'yinchi</span>
+      </div>
+      <div class="flex-col gap-2 mt-2">
+        ${room.players.map((player, index) => `
+          <div class="leader-row">
+            <div class="leader-left"><span class="leader-rank">${index + 1}</span><strong class="text-sm">${App.escapeHtml(player.name)}</strong></div>
+            <span class="text-xs text-muted">${player.submittedAt ? "Javob yuborildi" : "Kutmoqda"}</span>
+          </div>
+        `).join("")}
+      </div>`;
+    if (start) {
+      start.disabled = !isRoomHost || room.status !== "waiting" || room.players.length < 2;
+      start.textContent = !isRoomHost ? "Xona egasi boshlashini kuting" :
+        room.players.length < 2 ? "⚡ Kamida 2 o'yinchi kerak" : "⚡ Boshlash";
+    }
+  }
+
+  async function pollRoom() {
+    if (!activeRoom || !document.getElementById("screen-duel").classList.contains("active") &&
+        !document.getElementById("screen-duel-match").classList.contains("active") || roomPolling) return;
+    roomPolling = true;
+    try {
+      const result = await roomRequest(isRoomHost ? "create" : "join", {
+        action: "status",
+        code: activeRoom.code
+      });
+      activeRoom = { ...result.room, code: activeRoom.code };
+      if (activeRoom.status === "waiting") renderRoom(activeRoom);
+      if (activeRoom.status === "started" && !matchState) {
+        stopRoomPolling();
+        startDuelMatch(activeRoom);
+      } else if (activeRoom.status === "started" && matchState &&
+          document.getElementById("screen-duel").classList.contains("active") && !matchState.waitingForResults) {
+        App.navigate("duel-match", { replace: true });
+      } else if (activeRoom.status === "finished") {
+        stopRoomPolling();
+        if (matchState) {
+          matchState.results = activeRoom.results;
+          matchState.done = true;
+          App.navigate("duel-match", { replace: true });
+        } else {
+          showPodium(activeRoom.results);
+        }
+      } else if (matchState && activeRoom.status === "started") {
+        const me = activeRoom.players.find((player) => player.id === Store.getState().profile.id);
+        if (me && me.submittedAt) {
+          matchState.waitingForResults = true;
+          renderMatch();
+        }
+      }
+    } catch (error) {
+      console.warn("Duel room refresh failed:", error.message);
+    } finally {
+      roomPolling = false;
+    }
+  }
+
+  function startRoomPolling() {
+    stopRoomPolling();
+    pollRoom();
+    roomTimer = setInterval(pollRoom, 2500);
+  }
+
   function renderLobby() {
     const t = I18N.t;
     const state = Store.getState();
     const wrap = document.getElementById("duel-lobby-content");
     if (!wrap) return;
+    if (activeRoom && activeRoom.status === "finished") {
+      activeRoom = null;
+      matchState = null;
+      isRoomHost = false;
+    }
     if (!generatedCode) generatedCode = random5Digits();
-
-    const duelShareUrl = `${location.origin}${location.pathname}?duel=${generatedCode}`;
     const invited = state.invitedFriends || [];
 
     wrap.innerHTML = `
-      <div class="duel-lobby-grid flex-col gap-4">
-        <!-- Card 1: Kod berish (Create Room) -->
+      <div class="card flex-col gap-4">
+        <div>
+          <h2 class="text-lg font-bold">🎯 10 o'yinchilik jonli xona</h2>
+          <p class="text-xs text-secondary mt-1">Faqat haqiqiy foydalanuvchilar qatnashadi. Xonada botlar bo'lmaydi.</p>
+        </div>
         <div class="card flex-col gap-4">
-          <div>
-            <h2 class="text-lg font-bold">🎯 ${App.escapeHtml(t("create_room"))}</h2>
-            <p class="text-xs text-secondary mt-1">${App.escapeHtml(t("create_room_sub"))}</p>
-          </div>
-
           <div class="stats-grid-2">
             <div class="field">
               <label>${App.escapeHtml(t("subject_label"))}</label>
@@ -61,25 +158,17 @@
               </select>
             </div>
           </div>
-
-          <div class="room-code-display" id="duel-code-text">${generatedCode}</div>
-
+          <div class="room-code-display" id="duel-code-text">${activeRoom ? activeRoom.code : generatedCode}</div>
           <div class="flex flex-wrap gap-2">
-            <button id="btn-gen-code" type="button" class="btn btn-secondary btn-pill btn-sm">↻ ${App.escapeHtml(t("generate_code"))}</button>
-            <button id="btn-copy-duel" type="button" class="btn btn-soft btn-pill btn-sm">📋 ${App.escapeHtml(t("copy"))}</button>
-            <button id="btn-share-duel" type="button" class="btn btn-soft btn-pill btn-sm">✈ ${App.escapeHtml(t("share"))}</button>
+            <button id="btn-gen-code" type="button" class="btn btn-primary btn-pill btn-sm">${activeRoom ? "↻ Yangi xona kodi" : "➕ Xona yaratish"}</button>
+            <button id="btn-copy-duel" type="button" class="btn btn-soft btn-pill btn-sm" ${activeRoom ? "" : "disabled"}>📋 ${App.escapeHtml(t("copy"))}</button>
+            <button id="btn-share-duel" type="button" class="btn btn-soft btn-pill btn-sm" ${activeRoom ? "" : "disabled"}>✈ ${App.escapeHtml(t("share"))}</button>
           </div>
-
-          <button id="btn-start-duel-host" type="button" class="btn btn-primary btn-pill btn-block">⚡ ${App.escapeHtml(t("start_match"))}</button>
+          <div id="duel-room-state" class="card-sm flex-col gap-2">${activeRoom ? "" : "Xona yaratib, do'stlaringizga 5 xonali kodni yuboring."}</div>
+          <button id="btn-start-duel-host" type="button" class="btn btn-primary btn-pill btn-block" ${activeRoom ? "" : "disabled"}>⚡ Boshlash</button>
         </div>
-
-        <!-- Card 2: Kod terish (Join Room) -->
         <div class="card flex-col gap-4">
-          <div>
-            <h2 class="text-lg font-bold">🔑 ${App.escapeHtml(t("join_room"))}</h2>
-            <p class="text-xs text-secondary mt-1">${App.escapeHtml(t("join_room_sub"))}</p>
-          </div>
-
+          <h2 class="text-lg font-bold">🔑 Mavjud xonaga qo'shilish</h2>
           <div class="code-digits" aria-label="${App.escapeHtml(t("enter_5_digits"))}">
             <input class="code-digit" type="text" inputmode="numeric" maxlength="1" aria-label="1-raqam" />
             <input class="code-digit" type="text" inputmode="numeric" maxlength="1" aria-label="2-raqam" />
@@ -87,12 +176,10 @@
             <input class="code-digit" type="text" inputmode="numeric" maxlength="1" aria-label="4-raqam" />
             <input class="code-digit" type="text" inputmode="numeric" maxlength="1" aria-label="5-raqam" />
           </div>
-
           <button id="btn-join-duel" type="button" class="btn btn-success btn-pill btn-block">${App.escapeHtml(t("join_btn"))} →</button>
+          <span id="duel-room-error" class="text-xs text-danger" aria-live="polite"></span>
         </div>
       </div>
-
-      <!-- Invited Friends List (strictly empty until real friends join via referral) -->
       <div class="card flex-col gap-3">
         <h3 class="text-base font-semibold">${App.escapeHtml(t("invited_friends"))}</h3>
         ${!invited.length
@@ -106,9 +193,6 @@
                     <div class="text-xs text-muted">${Number(f.xp || 0).toLocaleString()} XP</div>
                   </div>
                 </div>
-                <button type="button" class="btn btn-soft btn-pill btn-sm" data-challenge="${App.escapeHtml(f.name)}">
-                  ⚡ ${App.escapeHtml(t("challenge_btn"))}
-                </button>
               </div>
             `).join("")
         }
@@ -119,103 +203,112 @@
     document.getElementById("duel-count").addEventListener("change", (e) => { duelCount = Number(e.target.value); });
 
     document.getElementById("btn-gen-code").addEventListener("click", async () => {
-      generatedCode = random5Digits();
-      document.getElementById("duel-code-text").textContent = generatedCode;
-      const api = Store.getApiBase();
-      if (api) {
-        fetch(`${api}/api/duel/create`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...Store.getAuthHeaders() },
-          body: JSON.stringify({ code: generatedCode, subjectId: duelSubject, count: duelCount })
-        }).catch(() => {});
+      const button = document.getElementById("btn-gen-code");
+      button.disabled = true;
+      try {
+        generatedCode = random5Digits();
+        const result = await roomRequest("create", { action: "create", code: generatedCode, subjectId: duelSubject, count: duelCount });
+        activeRoom = { ...result.room, code: generatedCode };
+        isRoomHost = true;
+        matchState = null;
+        renderLobby();
+        startRoomPolling();
+      } catch (error) {
+        document.getElementById("duel-room-error").textContent = error.message;
+      } finally {
+        button.disabled = false;
       }
     });
 
-    document.getElementById("btn-copy-duel").addEventListener("click", () => {
-      navigator.clipboard?.writeText(duelShareUrl).catch(() => {});
-      App.toast(t("copied"));
+    document.getElementById("btn-copy-duel").addEventListener("click", async () => {
+      if (!activeRoom) return;
+      await copyText(`${activeRoom.code}\n${roomShareUrl(activeRoom.code)}`);
     });
 
     document.getElementById("btn-share-duel").addEventListener("click", () => {
-      const shareText = `ImtihonPro 1v1 Duel! Xona kodi: ${generatedCode}\n${duelShareUrl}`;
+      if (!activeRoom) return;
+      const shareText = `ImtihonPro Duel! Xona kodi: ${activeRoom.code}\n${roomShareUrl(activeRoom.code)}`;
       if (navigator.share) {
-        navigator.share({ title: "ImtihonPro Duel", text: shareText, url: duelShareUrl }).catch(() => {});
+        navigator.share({ title: "ImtihonPro Duel", text: shareText, url: roomShareUrl(activeRoom.code) }).catch(() => {});
       } else {
-        window.open(`https://t.me/share/url?url=${encodeURIComponent(duelShareUrl)}&text=${encodeURIComponent(shareText)}`, "_blank");
+        window.open(`https://t.me/share/url?url=${encodeURIComponent(roomShareUrl(activeRoom.code))}&text=${encodeURIComponent(shareText)}`, "_blank");
       }
     });
 
     const digits = Array.from(wrap.querySelectorAll(".code-digit"));
     digits.forEach((inp, idx) => {
       inp.addEventListener("input", () => {
-        inp.value = inp.value.replace(/\D/g, "").slice(0, 1);
+        const value = inp.value.replace(/\D/g, "");
+        if (value.length > 1) {
+          value.slice(0, 5).split("").forEach((digit, index) => { if (digits[index]) digits[index].value = digit; });
+          digits[Math.min(value.length, 5) - 1].focus();
+          return;
+        }
+        inp.value = value.slice(-1);
         if (inp.value && digits[idx + 1]) digits[idx + 1].focus();
       });
       inp.addEventListener("keydown", (e) => {
         if (e.key === "Backspace" && !inp.value && digits[idx - 1]) digits[idx - 1].focus();
+      });
+      inp.addEventListener("paste", (e) => {
+        const value = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, 5);
+        if (!value) return;
+        e.preventDefault();
+        value.split("").forEach((digit, index) => { if (digits[index]) digits[index].value = digit; });
+        digits[Math.min(value.length, 5) - 1].focus();
       });
     });
 
     document.getElementById("btn-join-duel").addEventListener("click", async () => {
       const code = digits.map((d) => d.value).join("");
       if (code.length < 5) return App.toast(t("invalid_code"));
-      const api = Store.getApiBase();
-      if (api) {
-        try {
-          const res = await fetch(`${api}/api/duel/join`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json", ...Store.getAuthHeaders() },
-            body: JSON.stringify({ code })
-          });
-          if (res.ok) {
-            const room = await res.json();
-            if (room.ok) {
-              return startDuelMatch(room.hostName || (`Xona #${code}`), room.subjectId || duelSubject, room.questions);
-            }
-          }
-        } catch {}
+      try {
+        const result = await roomRequest("join", { action: "join", code });
+        activeRoom = { ...result.room, code };
+        isRoomHost = false;
+        document.getElementById("duel-room-error").textContent = "";
+        renderRoom(activeRoom);
+        startRoomPolling();
+      } catch (error) {
+        document.getElementById("duel-room-error").textContent = error.message;
       }
-      startDuelMatch(`Xona #${code}`);
     });
 
-    document.getElementById("btn-start-duel-host").addEventListener("click", () => {
-      startDuelMatch(`${t("opponent")} #${generatedCode.slice(-3)}`);
+    document.getElementById("btn-start-duel-host").addEventListener("click", async () => {
+      if (!activeRoom || !isRoomHost) return;
+      try {
+        const result = await roomRequest("create", { action: "start", code: activeRoom.code });
+        activeRoom = { ...result.room, code: activeRoom.code };
+        renderRoom(activeRoom);
+      } catch (error) {
+        document.getElementById("duel-room-error").textContent = error.message;
+      }
     });
 
-    wrap.querySelectorAll("[data-challenge]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        startDuelMatch(btn.getAttribute("data-challenge"));
-      });
-    });
+    if (activeRoom) {
+      renderRoom(activeRoom);
+      startRoomPolling();
+    } else stopRoomPolling();
   }
 
-  async function startDuelMatch(opponentName, subjOverride = null, presetQuestions = null) {
-    if (window.Quiz) await window.Quiz.loadBank(true);
-    const subjId = subjOverride || duelSubject;
-    const pool = window.Quiz ? window.Quiz.getPool(subjId) : [];
-    const shuffled = Array.isArray(presetQuestions) && presetQuestions.length
-      ? presetQuestions
-      : [...pool].sort(() => Math.random() - 0.5).slice(0, duelCount);
-
-    if (!shuffled.length) {
-      App.toast("Test savollari topilmadi");
-      return;
-    }
-
+  function startDuelMatch(room) {
+    if (!room.questions || !room.questions.length) return App.toast("Xonada test savollari topilmadi.");
+    activeRoom = room;
     matchState = {
-      subjectId: subjId,
-      opponent: opponentName,
-      questions: shuffled,
+      roomCode: activeRoom.code,
+      subjectId: activeRoom.subjectId || duelSubject,
+      questions: room.questions,
+      answers: [],
       idx: 0,
-      myScore: 0,
-      oppScore: 0,
       answeredCount: 0,
-      resultId: `duel-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       timeLeft: 15,
       answered: false,
-      done: false
+      done: false,
+      waitingForResults: false,
+      results: room.results || null
     };
     App.navigate("duel-match");
+    startRoomPolling();
   }
 
   function stopDuelTimer() {
@@ -225,8 +318,46 @@
     }
   }
 
+  async function copyText(value) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(value);
+      else {
+        const area = document.createElement("textarea");
+        area.value = value;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        const copied = document.execCommand("copy");
+        area.remove();
+        if (!copied) throw new Error("Clipboard access denied");
+      }
+      App.toast(I18N.t("copied"));
+    } catch (error) {
+      console.warn("Clipboard copy failed:", error.message);
+      App.toast("Nusxalab bo'lmadi. Havolani belgilang va qo'lda nusxalang.");
+    }
+  }
+
+  function showPodium(results) {
+    const wrap = document.getElementById("duel-match-content");
+    if (!wrap || !Array.isArray(results)) return;
+    wrap.innerHTML = `
+      <div class="card flex-col gap-3">
+        <h2 class="text-xl font-bold text-center">🏆 Yakuniy reyting</h2>
+        ${results.map((player) => `
+          <div class="leader-row">
+            <div class="leader-left"><span class="leader-rank ${player.place === 1 ? "top1" : ""}">${player.place}</span>
+              <strong class="text-sm">${App.escapeHtml(player.name)}</strong>
+            </div>
+            <span class="text-sm font-semibold">${player.score} to'g'ri · +${player.xp} XP</span>
+          </div>
+        `).join("")}
+        <button type="button" class="btn btn-primary btn-pill" data-nav="duel">Yangi xona</button>
+      </div>`;
+  }
+
   function renderMatch() {
-    const t = I18N.t;
     const wrap = document.getElementById("duel-match-content");
     if (!matchState || !wrap) {
       App.navigate("duel", { replace: true });
@@ -234,89 +365,56 @@
     }
     stopDuelTimer();
 
-    if (matchState.done) {
-      if (matchState.resultRecorded) return;
-      const outcome = matchState.myScore > matchState.oppScore ? "win"
-        : matchState.myScore < matchState.oppScore ? "lose" : "draw";
-      const xp = matchState.myScore * 15 + (outcome === "win" ? 30 : outcome === "draw" && matchState.myScore > 0 ? 15 : 0);
-      const total = matchState.questions.length;
-      const pct = Math.round((matchState.myScore / Math.max(1, total)) * 100);
-      const subj = Store.SUBJECTS.find((s) => s.id === matchState.subjectId) || Store.SUBJECTS[0];
+    if (matchState.done && matchState.results) {
+      const currentId = String(Store.getState().profile.id);
+      const me = matchState.results.find((player) => String(player.id) === currentId);
+      if (me && !matchState.resultRecorded) {
+        const total = matchState.questions.length;
+        const percent = Math.round(me.score / Math.max(1, total) * 100);
+        const subject = Store.SUBJECTS.find((item) => item.id === matchState.subjectId) || Store.SUBJECTS[0];
+        Store.recordCompletedTest({
+          resultId: `duel-${matchState.roomCode}`,
+          subjectId: matchState.subjectId,
+          subjectName: `${I18N.t(subject.key)} (Duel)`,
+          correct: me.score,
+          answered: matchState.answers.filter((answer) => answer !== null).length,
+          total,
+          percent,
+          grade: Store.calcGrade(percent),
+          xpEarned: me.xp
+        });
+        matchState.resultRecorded = true;
+      }
+      showPodium(matchState.results);
+      return;
+    }
 
-      matchState.resultRecorded = true;
-      Store.recordCompletedTest({
-        resultId: matchState.resultId,
-        subjectId: matchState.subjectId,
-        subjectName: `${t(subj.key)} (Duel)`,
-        correct: matchState.myScore,
-        answered: matchState.answeredCount,
-        total,
-        percent: pct,
-        grade: Store.calcGrade(pct),
-        xpEarned: xp
-      });
-
-      wrap.innerHTML = `
-        <div class="card flex-col items-center gap-4 text-center">
-          <div style="font-size:48px;">${outcome === "win" ? "🏆" : outcome === "draw" ? "🤝" : "💪"}</div>
-          <h2 class="text-xl font-bold">${App.escapeHtml(outcome === "win" ? t("duel_win") : outcome === "draw" ? t("duel_draw") : t("duel_lose"))}</h2>
-          <div class="vs-header w-full">
-            <div class="card-sm">
-              <div class="text-xs text-muted">${App.escapeHtml(t("you"))}</div>
-              <div class="text-2xl font-bold text-primary">${matchState.myScore}</div>
-            </div>
-            <strong class="text-muted">VS</strong>
-            <div class="card-sm">
-              <div class="text-xs text-muted">${App.escapeHtml(matchState.opponent)}</div>
-              <div class="text-2xl font-bold text-amber">${matchState.oppScore}</div>
-            </div>
-          </div>
-          <span class="pill pill-amber">⚡ +${xp} XP</span>
-          <div class="flex gap-2">
-            <button type="button" class="btn btn-primary btn-pill" data-nav="duel">${App.escapeHtml(t("retry_test"))}</button>
-            <button type="button" class="btn btn-secondary btn-pill" data-nav="dashboard">${App.escapeHtml(t("go_home"))}</button>
-          </div>
-        </div>
-      `;
+    if (matchState.waitingForResults) {
+      wrap.innerHTML = `<div class="card flex-col items-center gap-3 text-center">
+        <div class="text-xl">⏳</div><h2 class="text-lg font-bold">Javoblar qabul qilindi</h2>
+        <p class="text-sm text-secondary">Barcha haqiqiy o'yinchilar tugatishi bilan reyting va XP beriladi.</p>
+        <div id="duel-room-state" class="w-full"></div>
+      </div>`;
       return;
     }
 
     const q = matchState.questions[matchState.idx];
+    if (!q) return;
     const letters = ["A", "B", "C", "D"];
     matchState.timeLeft = 15;
     document.getElementById("duel-timer").textContent = "00:15";
-
     wrap.innerHTML = `
-      <div class="vs-header">
-        <div class="card-sm flex items-center gap-2">
-          <div class="avatar avatar-sm">${App.escapeHtml(Store.getInitials(Store.getState().profile.name))}</div>
-          <div>
-            <div class="text-xs font-semibold">${App.escapeHtml(t("you"))}</div>
-            <div class="font-display font-bold text-primary">${matchState.myScore}</div>
-          </div>
-        </div>
-        <span class="pill pill-neutral">${matchState.idx + 1}/${matchState.questions.length}</span>
-        <div class="card-sm flex items-center justify-between gap-2">
-          <div style="text-align:right;flex:1;">
-            <div class="text-xs font-semibold">${App.escapeHtml(matchState.opponent)}</div>
-            <div class="font-display font-bold text-amber">${matchState.oppScore}</div>
-          </div>
-          <div class="avatar avatar-sm avatar-amber">${App.escapeHtml(Store.getInitials(matchState.opponent))}</div>
-        </div>
+      <div class="card-sm flex items-center justify-between">
+        <span>${matchState.idx + 1}/${matchState.questions.length}</span>
+        <span>${activeRoom ? activeRoom.players.length : 0} haqiqiy o'yinchi</span>
       </div>
-
       <div class="card flex-col gap-4">
         <h2 class="text-base font-semibold">${App.escapeHtml(q.question)}</h2>
-        <div class="flex-col gap-2">
-          ${q.options.map((opt, i) => `
-            <button type="button" class="quiz-option" data-duel-opt="${i}">
-              <span class="quiz-letter">${letters[i]}</span>
-              <span class="flex-1">${App.escapeHtml(opt)}</span>
-            </button>
-          `).join("")}
-        </div>
-      </div>
-    `;
+        <div class="flex-col gap-2">${q.options.map((option, index) => `
+          <button type="button" class="quiz-option" data-duel-opt="${index}">
+            <span class="quiz-letter">${letters[index]}</span><span class="flex-1">${App.escapeHtml(option)}</span>
+          </button>`).join("")}</div>
+      </div>`;
 
     const advance = () => {
       stopDuelTimer();
@@ -326,23 +424,18 @@
           matchState.answered = false;
           renderMatch();
         } else {
-          matchState.done = true;
-          renderMatch();
+          submitDuelAnswers();
         }
-      }, 650);
+      }, 250);
     };
 
-    wrap.querySelectorAll("[data-duel-opt]").forEach((btn) => {
-      btn.addEventListener("click", () => {
+    wrap.querySelectorAll("[data-duel-opt]").forEach((button) => {
+      button.addEventListener("click", () => {
         if (matchState.answered) return;
         matchState.answered = true;
         matchState.answeredCount += 1;
-        const pick = Number(btn.getAttribute("data-duel-opt"));
-        const isCorrect = pick === q.answer;
-        btn.classList.add(isCorrect ? "correct" : "wrong");
-        wrap.querySelector(`[data-duel-opt="${q.answer}"]`)?.classList.add("correct");
-        if (isCorrect) matchState.myScore += 1;
-        if (Math.random() < 0.65) matchState.oppScore += 1;
+        matchState.answers[matchState.idx] = Number(button.getAttribute("data-duel-opt"));
+        button.classList.add("selected");
         advance();
       });
     });
@@ -350,14 +443,39 @@
     matchTimer = setInterval(() => {
       if (!matchState || matchState.answered || matchState.done) return stopDuelTimer();
       matchState.timeLeft -= 1;
-      const el = document.getElementById("duel-timer");
-      if (el) el.textContent = "00:" + String(Math.max(0, matchState.timeLeft)).padStart(2, "0");
+      const timer = document.getElementById("duel-timer");
+      if (timer) timer.textContent = "00:" + String(Math.max(0, matchState.timeLeft)).padStart(2, "0");
       if (matchState.timeLeft <= 0) {
         matchState.answered = true;
-        if (Math.random() < 0.55) matchState.oppScore += 1;
+        matchState.answers[matchState.idx] = null;
         advance();
       }
     }, 1000);
+  }
+
+  async function submitDuelAnswers() {
+    if (!matchState || matchState.waitingForResults) return;
+    matchState.waitingForResults = true;
+    renderMatch();
+    try {
+      const result = await roomRequest("join", {
+        action: "submit",
+        code: matchState.roomCode,
+        answers: matchState.answers
+      });
+      activeRoom = { ...result.room, code: matchState.roomCode };
+      if (activeRoom.status === "finished") {
+        matchState.results = activeRoom.results;
+        matchState.done = true;
+        matchState.waitingForResults = false;
+        stopRoomPolling();
+        renderMatch();
+      }
+    } catch (error) {
+      matchState.waitingForResults = false;
+      App.toast(error.message);
+      renderMatch();
+    }
   }
 
   function renderReferral() {
@@ -423,30 +541,19 @@
                     <div class="text-xs text-muted">${f.status === "active" ? "● Faol" : "○ Kutilmoqda"} · ${Number(f.xp || 0).toLocaleString()} XP</div>
                   </div>
                 </div>
-                <button type="button" class="btn btn-soft btn-pill btn-sm" data-ref-duel="${App.escapeHtml(f.name)}">
-                  ⚡ ${App.escapeHtml(t("challenge_btn"))}
-                </button>
               </div>
             `).join("")
         }
       </div>
     `;
 
-    document.getElementById("btn-copy-ref").addEventListener("click", () => {
-      navigator.clipboard?.writeText(refUrl).catch(() => {});
-      App.toast(t("copied"));
-    });
+    document.getElementById("btn-copy-ref").addEventListener("click", () => copyText(refUrl));
 
     document.getElementById("btn-share-ref").addEventListener("click", () => {
       const txt = `ImtihonPro da bepul test ishla va sertifikat ol! ${refUrl}`;
       window.open(`https://t.me/share/url?url=${encodeURIComponent(refUrl)}&text=${encodeURIComponent(txt)}`, "_blank");
     });
 
-    wrap.querySelectorAll("[data-ref-duel]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        startDuelMatch(btn.getAttribute("data-ref-duel"));
-      });
-    });
   }
 
   async function renderLeaderboard() {

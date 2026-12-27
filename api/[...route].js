@@ -4,6 +4,7 @@ const routes = {
   "admin-auth": require("./_admin-auth"),
   "admin-config": require("./_admin-config"),
   "admin-data": require("./_admin-data"),
+  "ad/view": require("./_ad-view"),
   "admin-generate": require("./_admin-generate"),
   "admin-import": require("./_admin-import"),
   "admin-restore": require("./_admin-restore"),

@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const { sendJson, getBody, isAdminId, hashOneTimeCode, telegram, readDatabase, writeDatabase, webAppBaseUrl } = require("./_lib");
 const { createBackup } = require("./_backup");
+const { processQueue: processBroadcastQueue } = require("./_broadcast");
 
 function appUrl(pathname = "") {
   const path = String(pathname).replace(/^\/+/, "");
@@ -51,17 +52,24 @@ async function sendLoginOptions(chatId, user) {
   } while (database.loginTokens[hashOneTimeCode(loginCode)]);
   database.loginTokens[hashOneTimeCode(loginCode)] = { user, expiresAt: now + 10 * 60 * 1000 };
   await writeDatabase(database);
-  await sendText(chatId,
+  const message =
     "🔐 <b>ImtihonPro hisobingizga kirish</b>\n\n" +
     `Sizning bir martalik kodingiz: <code>${loginCode}</code>\n` +
     "Kod <b>10 daqiqa</b> amal qiladi. Uni istalgan telefon yoki brauzerda kiriting.\n" +
-    "<i>Kod aynan shu Telegram hisobiga tegishli. Profilingiz va natijalaringiz saqlanadi.</i>",
-    {
-      inline_keyboard: [
-        [{ text: "🌐 Brauzerda kod bilan kirish", url: `${appUrl()}?auth_code=${loginCode}` }],
-        [{ text: "📱 Telegram Mini App", web_app: { url: appUrl() } }]
-      ]
-    });
+    "<i>Kod aynan shu Telegram hisobiga tegishli. Profilingiz va natijalaringiz saqlanadi.</i>";
+  const keyboard = (withCopy) => ({
+    inline_keyboard: [
+      ...(withCopy ? [[{ text: "📋 Kodni nusxalash", copy_text: { text: loginCode } }]] : []),
+      [{ text: "🌐 Brauzerda kod bilan kirish", url: `${appUrl()}?auth_code=${loginCode}` }],
+      [{ text: "📱 Telegram Mini App", web_app: { url: appUrl() } }]
+    ]
+  });
+  try {
+    await sendText(chatId, message, keyboard(true));
+  } catch (error) {
+    if (!/copy[_ ]text|BUTTON_TYPE_INVALID|button type/i.test(error.message)) throw error;
+    await sendText(chatId, message, keyboard(false));
+  }
 }
 
 async function handleCallback(callback) {
@@ -107,7 +115,27 @@ module.exports = async function telegramWebhook(req, res) {
       username: message.from.username || ""
     };
 
-    if (command === "/start" && (args[0] === "login" || args[0] && args[0].startsWith("auth_"))) {
+    if (message.photo || message.video) {
+      const database = await readDatabase();
+      if (!isAdminId(user.id, database.adminIds)) {
+        await sendText(message.chat.id, "⛔ Media file_id faqat administratorlarga ko'rsatiladi.");
+        return sendJson(res, 200, { ok: true });
+      }
+      const fileId = message.photo
+        ? message.photo[message.photo.length - 1].file_id
+        : message.video.file_id;
+      const mediaType = message.video ? "video" : "photo";
+      const text = `📎 ${mediaType === "video" ? "Video" : "Rasm"} file_id:\n<code>${escapeHtml(fileId)}</code>`;
+      try {
+        await sendText(message.chat.id, text, {
+          inline_keyboard: [[{ text: "📋 file_id nusxalash", copy_text: { text: fileId } }]]
+        });
+      } catch (error) {
+        if (!/copy[_ ]text|BUTTON_TYPE_INVALID|button type/i.test(error.message)) throw error;
+        await sendText(message.chat.id, text);
+      }
+      return sendJson(res, 200, { ok: true });
+    } else if (command === "/start" && (args[0] === "login" || args[0] && args[0].startsWith("auth_"))) {
       await sendLoginOptions(message.chat.id, user);
     } else if (command === "/start") {
       const startParam = args[0] || "";
@@ -122,8 +150,13 @@ module.exports = async function telegramWebhook(req, res) {
             [{ text: "📊 Mening holatim", callback_data: "my_status" }]
           ]
         });
-    } else if (command === "/admin" && isAdminId(user.id)) {
+    } else if (command === "/admin") {
       const database = await readDatabase();
+      if (!isAdminId(user.id, database.adminIds)) {
+        await sendText(message.chat.id,
+          "⛔ <b>Kirish mumkin emas</b>\n\nAdmin paneli faqat tasdiqlangan administratorlar uchun.");
+        return sendJson(res, 200, { ok: true });
+      }
       database.adminLoginTokens = database.adminLoginTokens || {};
       const now = Date.now();
       for (const [key, value] of Object.entries(database.adminLoginTokens)) {
@@ -142,9 +175,40 @@ module.exports = async function telegramWebhook(req, res) {
             url: `${appUrl("admin.html")}?admin_token=${encodeURIComponent(code)}`
           }]]
         });
-    } else if (command === "/admin") {
+    } else if (command === "/broadcast") {
+      const database = await readDatabase();
+      if (!isAdminId(user.id, database.adminIds)) {
+        await sendText(message.chat.id, "⛔ Bu buyruq faqat administratorlar uchun.");
+        return sendJson(res, 200, { ok: true });
+      }
+      const [title = "", body = "", buttonText = "", redirectUrl = "", channelPostUrl = "", mediaFileId = "", mediaType = "photo"] =
+        text.replace(/^\/broadcast(?:@\w+)?/i, "").trim().split("|").map((part) => part.trim());
+      const validHttps = (value) => {
+        try { return !value || new URL(value).protocol === "https:"; } catch { return false; }
+      };
+      if ((!title && !body && !channelPostUrl && !mediaFileId) ||
+          !validHttps(redirectUrl) || !validHttps(channelPostUrl) ||
+          redirectUrl.length > 2048 || channelPostUrl.length > 2048 || mediaFileId.length > 512) {
+        await sendText(message.chat.id,
+          "⚠️ Buyruq formati:\n<code>/broadcast sarlavha | matn | tugma | https://redirect | https://t.me/kanal/123 | file_id | photo</code>");
+        return sendJson(res, 200, { ok: true });
+      }
+      const recipients = Object.keys(database.users || {});
+      database.broadcasts = Array.isArray(database.broadcasts) ? database.broadcasts : [];
+      const campaign = {
+        id: `broadcast-${crypto.randomBytes(12).toString("hex")}`,
+        title, text: body, buttonText, redirectUrl, channelPostUrl, mediaFileId,
+        mediaType: mediaType === "video" ? "video" : "photo",
+        pendingUserIds: recipients,
+        sent: 0, failed: 0, createdAt: new Date().toISOString(),
+        status: recipients.length ? "queued" : "complete"
+      };
+      database.broadcasts.unshift(campaign);
+      database.broadcasts = database.broadcasts.slice(0, 50);
+      await writeDatabase(database);
+      const firstBatch = await processBroadcastQueue(campaign.id);
       await sendText(message.chat.id,
-        "⛔ <b>Kirish mumkin emas</b>\n\nAdmin paneli faqat tasdiqlangan administratorlar uchun.");
+        `✅ Xabar yuborish navbatga qo'yildi.\nYuborildi: <b>${firstBatch.sent || 0}</b> · Navbatda: <b>${firstBatch.pending || 0}</b> · Xato: <b>${firstBatch.failed || 0}</b>\n<i>Qolgan qismini admin paneldagi “Davom ettirish” orqali yuboring.</i>`);
     } else if (command === "/help") {
       await sendText(message.chat.id,
         "ℹ️ <b>ImtihonPro yordam</b>\n\n" +

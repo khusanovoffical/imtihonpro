@@ -2,7 +2,12 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
-const EMPTY_DB = { users: {}, config: {}, loginTokens: {}, adminLoginTokens: {}, aiKeys: {}, questionOverrides: {}, deletedQuestions: [], backups: [], reports: [], antiCheatEvents: [], duels: {} };
+const EMPTY_DB = {
+  users: {}, config: {}, loginTokens: {}, adminLoginTokens: {}, aiKeys: {},
+  questionOverrides: {}, deletedQuestions: [], backups: [], reports: [],
+  antiCheatEvents: [], duels: {}, adminIds: [], xpLogs: [], events: [],
+  adViews: {}, broadcasts: []
+};
 const BOT_TOKEN = process.env.BOT_TOKEN || "";
 const STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || "";
 const TELEGRAM_TIMEOUT_MS = 8000;
@@ -90,8 +95,9 @@ function bearerToken(req) {
   return value.startsWith("Bearer ") ? value.slice(7) : "";
 }
 
-function isAdminId(id) {
+function isAdminId(id, additionalIds = []) {
   const ids = (process.env.ADMIN_IDS || "").split(",").map((value) => value.trim()).filter(Boolean);
+  if (Array.isArray(additionalIds)) ids.push(...additionalIds.map(String));
   return ids.includes(String(id));
 }
 
@@ -176,7 +182,12 @@ async function readDatabase() {
     backups: saved.backups || [],
     reports: saved.reports || [],
     antiCheatEvents: saved.antiCheatEvents || [],
-    duels: saved.duels || {}
+    duels: saved.duels || {},
+    adminIds: saved.adminIds || [],
+    xpLogs: saved.xpLogs || [],
+    events: saved.events || [],
+    adViews: saved.adViews || {},
+    broadcasts: saved.broadcasts || []
   };
 }
 
@@ -202,11 +213,24 @@ async function writeDatabase(database) {
 
 async function requireAdmin(req, res) {
   const identity = authenticateRequest(req);
-  if (!identity || !identity.admin || !isAdminId(identity.id)) {
+  const token = verifyToken(bearerToken(req));
+  const telegramUser = verifyTelegramInitData(req.headers["x-telegram-init-data"] || "");
+  if (!identity || !(token && token.admin || telegramUser)) {
     sendJson(res, 403, { ok: false });
     return null;
   }
-  return identity;
+  try {
+    const database = await readDatabase();
+    if (!isAdminId(identity.id, database.adminIds)) {
+      sendJson(res, 403, { ok: false });
+      return null;
+    }
+    return identity;
+  } catch (error) {
+    console.error("Could not verify admin membership:", error.message);
+    sendJson(res, 503, { ok: false, error: "Admin authorization unavailable" });
+    return null;
+  }
 }
 
 function staticConfig() {

@@ -8,7 +8,7 @@ module.exports = async function adminAuth(req, res) {
     try {
       const database = await readDatabase();
       const login = database.adminLoginTokens && database.adminLoginTokens[hashOneTimeCode(code)];
-      if (!login || login.expiresAt < Date.now() || !isAdminId(login.id)) {
+      if (!login || login.expiresAt < Date.now() || !isAdminId(login.id, database.adminIds)) {
         return sendJson(res, 403, { ok: false, error: "Admin link is invalid or expired" });
       }
       const token = signToken({ id: String(login.id), admin: true, exp: Math.floor(Date.now() / 1000) + 3600 });
@@ -23,8 +23,9 @@ module.exports = async function adminAuth(req, res) {
   const user = verifyTelegramInitData(body.initData);
   const session = authenticateRequest(req);
   const id = user && user.id || (session && session.admin && session.id);
-  if (!id || !isAdminId(id)) return sendJson(res, 403, { ok: false });
   try {
+    const database = await readDatabase();
+    if (!id || !isAdminId(id, database.adminIds)) return sendJson(res, 403, { ok: false });
     const token = signToken({ id: String(id), admin: true, exp: Math.floor(Date.now() / 1000) + 3600 });
     return sendJson(res, 200, { ok: true, token });
   } catch (error) {

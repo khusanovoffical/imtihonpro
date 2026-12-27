@@ -10,6 +10,7 @@
     ai: "AI Avto-test",
     tests: "Testlar bazasi va Xato shikoyatlari",
     ads: "Reklama va xabarnoma tarqatish",
+    events: "Turnir va bayram tadbirlari",
     certs: "Sertifikatlar va Imzo boshqaruvi",
     users: "Foydalanuvchilar, Anti-Cheat va Promo-kodlar",
     settings: "Tizim sozlamalari va Backup"
@@ -36,6 +37,17 @@
     });
     if (!response.ok) throw new Error(`Admin data request failed (${response.status})`);
     serverAdminData = await response.json();
+  }
+
+  async function adminAction(payload) {
+    const response = await fetch("./api/admin-data", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...await adminHeaders() },
+      body: JSON.stringify(payload)
+    });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.error || `Admin request failed (${response.status})`);
+    return result;
   }
 
   function toast(msg) {
@@ -70,6 +82,7 @@
     if (tab === "ai") renderAI(wrap);
     if (tab === "tests") renderTests(wrap);
     if (tab === "ads") renderAds(wrap);
+    if (tab === "events") renderEvents(wrap);
     if (tab === "certs") renderCerts(wrap);
     if (tab === "users") renderUsers(wrap);
     if (tab === "settings") renderSettings(wrap);
@@ -584,14 +597,18 @@
               <input id="ad-btn-url" class="input" value="https://t.me/imtihonproXbot" />
             </div>
           </div>
-          <div class="field">
-            <label>Media Telegram <code>file_id</code> (video/rasm)</label>
-            <input id="ad-file-id" class="input" placeholder="Botga yuborib olingan file_id..." />
+          <div class="stats-grid-2">
+            <div class="field"><label>Telegram kanal posti havolasi</label><input id="ad-channel-url" class="input" type="url" placeholder="https://t.me/kanal/123" /></div>
+            <div class="field"><label>Telegram media <code>file_id</code></label><input id="ad-file-id" class="input" placeholder="Rasm/video file_id (ixtiyoriy)" /></div>
           </div>
+          <p class="text-xs text-muted">Telefondan rasm yoki videoni botga yuboring, bot qaytargan file_id'ni kiriting. Yoki kanal postining HTTPS havolasidan foydalaning.</p>
+          <div class="field"><label for="ad-media-type">Media turi</label><select id="ad-media-type" class="select"><option value="photo">Rasm</option><option value="video">Video</option></select></div>
           <div class="flex flex-wrap gap-2">
             <button id="btn-push-site" type="button" class="btn btn-primary btn-pill">🌐 Sayt + Qo'ng'iroqchaga chiqarish</button>
-            <button id="btn-copy-bot-ad" type="button" class="btn btn-secondary btn-pill">✈ Bot buyrug'ini nusxalash</button>
+            <button id="btn-copy-bot-ad" type="button" class="btn btn-secondary btn-pill">📋 Bot buyrug'ini nusxalash</button>
+            <button id="btn-send-broadcast" type="button" class="btn btn-success btn-pill">🚀 Hammaga yuborish</button>
           </div>
+          <p class="text-xs text-muted">Yuborish Telegram limitlariga mos kichik navbatlarda bajariladi. Admin oynasini yopib qo'ysangiz, shu yerdan davom ettirishingiz mumkin.</p>
         </div>
 
         <div class="tg-preview">
@@ -604,7 +621,17 @@
         </div>
       </div>
       <div class="card flex-col gap-3">
-        <h2 class="text-base font-bold">Bosh sahifa reklamasi</h2>
+        <h2 class="text-base font-bold">Yuborish holati</h2>
+        ${(serverAdminData.broadcasts || []).slice(0, 5).map((campaign) => `
+          <div class="card-sm flex items-center justify-between gap-2">
+            <div><strong class="text-sm">${esc(campaign.title || "E'lon")}</strong><div class="text-xs text-muted">Yuborildi: ${campaign.sent} · Xato: ${campaign.failed} · Navbatda: ${campaign.pending}</div></div>
+            ${campaign.pending ? `<button type="button" class="btn btn-soft btn-pill btn-sm" data-resume-broadcast="${esc(campaign.id)}">Davom ettirish</button>` : `<span class="pill pill-success">${esc(campaign.status)}</span>`}
+          </div>
+        `).join("") || `<span class="text-xs text-muted">Hozircha yuborishlar yo'q.</span>`}
+      </div>
+
+      <div class="card flex-col gap-3">
+        <div class="flex items-center justify-between"><h2 class="text-base font-bold">Bosh sahifa reklamasi</h2><span class="pill pill-neutral">${Number(serverAdminData.adViews) || 0} ko'rish</span></div>
         <label class="setting-row"><span>Faol</span><input id="landing-ad-active" type="checkbox" ${landingAd.active ? "checked" : ""} /></label>
         <div class="stats-grid-2">
           <div class="field"><label for="landing-ad-type">Media turi</label><select id="landing-ad-type" class="select"><option value="image" ${landingAd.type === "image" ? "selected" : ""}>Rasm</option><option value="video" ${landingAd.type === "video" ? "selected" : ""}>Video</option></select></div>
@@ -651,10 +678,74 @@
     });
 
     document.getElementById("btn-copy-bot-ad").addEventListener("click", () => {
-      const cmd = `/broadcast ${document.getElementById("ad-title").value} | ${document.getElementById("ad-text").value} | ${document.getElementById("ad-btn-text").value} | ${document.getElementById("ad-btn-url").value}`;
-      navigator.clipboard?.writeText(cmd).catch(() => {});
-      toast("Bot buyrug'i nusxalandi!");
+      const cmd = `/broadcast ${document.getElementById("ad-title").value} | ${document.getElementById("ad-text").value} | ${document.getElementById("ad-btn-text").value} | ${document.getElementById("ad-btn-url").value} | ${document.getElementById("ad-channel-url").value} | ${document.getElementById("ad-file-id").value} | ${document.getElementById("ad-media-type").value}`;
+      copyToClipboard(cmd).then(() => toast("Bot buyrug'i nusxalandi.")).catch(() => toast("Nusxalab bo'lmadi."));
     });
+
+    document.getElementById("btn-send-broadcast").addEventListener("click", async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      try {
+        const queued = await adminAction({
+          action: "broadcast",
+          title: document.getElementById("ad-title").value.trim(),
+          text: document.getElementById("ad-text").value.trim(),
+          buttonText: document.getElementById("ad-btn-text").value.trim(),
+          redirectUrl: document.getElementById("ad-btn-url").value.trim(),
+          channelPostUrl: document.getElementById("ad-channel-url").value.trim(),
+          mediaFileId: document.getElementById("ad-file-id").value.trim(),
+          mediaType: document.getElementById("ad-media-type").value
+        });
+        await drainBroadcast(queued.id, button, queued.queued);
+        await loadAdminData();
+        renderAds(wrap);
+      } catch (error) {
+        console.error("Broadcast failed:", error);
+        toast(error.message || "Xabar navbatga qo'shilmadi.");
+        button.disabled = false;
+      }
+    });
+
+    wrap.querySelectorAll("[data-resume-broadcast]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          await drainBroadcast(button.getAttribute("data-resume-broadcast"), button, Number(serverAdminData.broadcasts.find((item) => item.id === button.getAttribute("data-resume-broadcast"))?.pending) || 0);
+          await loadAdminData();
+          renderAds(wrap);
+        } catch (error) {
+          toast(error.message || "Yuborishni davom ettirib bo'lmadi.");
+          button.disabled = false;
+        }
+      });
+    });
+  }
+
+  async function drainBroadcast(id, button, remaining) {
+    let pending = remaining;
+    let failed = 0;
+    while (pending > 0) {
+      button.textContent = `🚀 Yuborilmoqda… (${Math.max(0, pending)} qoldi)`;
+      const result = await adminAction({ action: "broadcast-next", id });
+      pending = result.pending;
+      failed = Number(result.failed) || 0;
+      if (!result.processed && pending > 0) throw new Error("Navbatdagi xabarni yuborib bo'lmadi.");
+    }
+    button.textContent = failed ? `Yakunlandi · ${failed} xato` : "🚀 Hammaga yuborildi";
+    toast(failed ? `Navbat tugadi, ${failed} foydalanuvchiga yetkazilmadi.` : "E'lon navbati yakunlandi.");
+  }
+
+  async function copyToClipboard(value) {
+    if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(value);
+    const area = document.createElement("textarea");
+    area.value = value;
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.select();
+    const copied = document.execCommand("copy");
+    area.remove();
+    if (!copied) throw new Error("Clipboard unavailable");
   }
 
   function renderCerts(wrap) {
@@ -777,6 +868,34 @@
     wrap.innerHTML = `
       <div class="admin-2col flex-col gap-4">
         <div class="card flex-col gap-3">
+          <h2 class="text-base font-bold">Foydalanuvchiga XP berish / ayirish</h2>
+          <div class="field"><label for="xp-target-id">Telegram foydalanuvchi ID</label><input id="xp-target-id" class="input" inputmode="numeric" placeholder="123456789" /></div>
+          <div class="stats-grid-2">
+            <div class="field"><label for="xp-adjustment">XP miqdori (+/-)</label><input id="xp-adjustment" class="input" type="number" step="1" placeholder="500 yoki -100" /></div>
+            <div class="field"><label for="xp-note">Izoh (log uchun)</label><input id="xp-note" class="input" maxlength="500" placeholder="Mukofot sababi" /></div>
+          </div>
+          <button id="btn-grant-xp" type="button" class="btn btn-primary btn-pill btn-sm" style="align-self:flex-start;">XP o'zgarishini saqlash</button>
+          <h3 class="text-sm font-bold mt-2">Oxirgi XP yozuvlari</h3>
+          ${(serverAdminData.xpLogs || []).slice(0, 8).map((log) => `
+            <div class="card-sm flex items-center justify-between gap-2">
+              <span class="text-xs">${esc(log.userId)} · ${esc(log.note)}</span>
+              <strong class="text-xs ${Number(log.amount) < 0 ? "text-danger" : "text-success"}">${Number(log.amount) > 0 ? "+" : ""}${Number(log.amount)} XP</strong>
+            </div>
+          `).join("") || `<span class="text-xs text-muted">XP yozuvlari mavjud emas.</span>`}
+        </div>
+        <div class="card flex-col gap-3">
+          <h2 class="text-base font-bold">Qo'shimcha administratorlar</h2>
+          <p class="text-xs text-secondary">ADMIN_IDS muhit sozlamasidagi asosiy administratorlar o'zgarmaydi.</p>
+          <div class="flex gap-2"><input id="new-admin-id" class="input" inputmode="numeric" placeholder="Telegram ID" /><button id="btn-add-admin" type="button" class="btn btn-primary btn-pill btn-sm">Qo'shish</button></div>
+          ${(serverAdminData.adminIds || []).map((id) => `
+            <div class="card-sm flex items-center justify-between gap-2"><code>${esc(id)}</code>
+              ${(serverAdminData.protectedAdminIds || []).includes(String(id)) ? `<span class="pill pill-neutral">Asosiy</span>` : `<button type="button" class="btn btn-danger btn-pill btn-sm" data-admin-remove="${esc(id)}">O'chirish</button>`}
+            </div>
+          `).join("")}
+        </div>
+      </div>
+      <div class="admin-2col flex-col gap-4">
+        <div class="card flex-col gap-3">
           <h2 class="text-base font-bold">Anti-Cheat signallar (${state.antiCheatFlags.length})</h2>
           ${!state.antiCheatFlags.length
             ? `<p class="text-xs text-muted">Shubhali faollik aniqlanmagan.</p>`
@@ -809,6 +928,46 @@
       </div>
     `;
 
+    document.getElementById("btn-grant-xp").addEventListener("click", async () => {
+      try {
+        await adminAction({
+          action: "grant-xp",
+          targetId: document.getElementById("xp-target-id").value.trim(),
+          amount: Number(document.getElementById("xp-adjustment").value),
+          note: document.getElementById("xp-note").value.trim()
+        });
+        await loadAdminData();
+        toast("XP o'zgarishi saqlandi.");
+        renderUsers(wrap);
+      } catch (error) {
+        toast(error.message || "XP o'zgarishini saqlab bo'lmadi.");
+      }
+    });
+
+    document.getElementById("btn-add-admin").addEventListener("click", async () => {
+      try {
+        await adminAction({ action: "admin-add", id: document.getElementById("new-admin-id").value.trim() });
+        await loadAdminData();
+        toast("Administrator saqlandi.");
+        renderUsers(wrap);
+      } catch (error) {
+        toast(error.message || "Administrator qo'shilmadi.");
+      }
+    });
+
+    wrap.querySelectorAll("[data-admin-remove]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        try {
+          await adminAction({ action: "admin-remove", id: button.getAttribute("data-admin-remove") });
+          await loadAdminData();
+          toast("Administrator o'chirildi.");
+          renderUsers(wrap);
+        } catch (error) {
+          toast(error.message || "Administratorni o'chirib bo'lmadi.");
+        }
+      });
+    });
+
     document.getElementById("btn-add-promo").addEventListener("click", async () => {
       const code = document.getElementById("new-promo-code").value.trim().toUpperCase();
       const xp = Number(document.getElementById("new-promo-xp").value) || 100;
@@ -829,6 +988,106 @@
     });
   }
 
+  function renderEvents(wrap, editing = null) {
+    const subjects = Store.SUBJECTS.map((subject) =>
+      `<option value="${esc(subject.id)}" ${editing && editing.subjectId === subject.id ? "selected" : ""}>${esc(I18N.t(subject.key))}</option>`
+    ).join("");
+    const eventDate = (value) => String(value || "").slice(0, 10);
+    wrap.innerHTML = `
+      <form id="event-form" class="card flex-col gap-3">
+        <h2 class="text-base font-bold">${editing ? "Tadbirni tahrirlash" : "Turnir yoki bayram tadbiri yaratish"}</h2>
+        <input id="event-id" type="hidden" value="${esc(editing && editing.id || "")}" />
+        <div class="stats-grid-2">
+          <div class="field"><label for="event-title">Sarlavha</label><input id="event-title" class="input" maxlength="120" required value="${esc(editing && editing.title || "")}" /></div>
+          <div class="field"><label for="event-type">Turi</label><select id="event-type" class="select"><option value="tournament" ${editing && editing.type === "tournament" ? "selected" : ""}>Turnir</option><option value="holiday" ${editing && editing.type === "holiday" ? "selected" : ""}>Bayram tadbiri</option></select></div>
+        </div>
+        <div class="stats-grid-2">
+          <div class="field"><label for="event-start">Boshlanish sanasi</label><input id="event-start" class="input" type="date" required value="${eventDate(editing && editing.startDate)}" /></div>
+          <div class="field"><label for="event-end">Tugash sanasi</label><input id="event-end" class="input" type="date" required value="${eventDate(editing && editing.endDate)}" /></div>
+        </div>
+        <div class="stats-grid-2">
+          <div class="field"><label for="event-subject">Fan (ixtiyoriy)</label><select id="event-subject" class="select"><option value="">Barcha fanlar</option>${subjects}</select></div>
+          <div class="field"><label for="event-bonus">Bonus XP</label><input id="event-bonus" class="input" type="number" min="0" step="1" value="${Number(editing && editing.bonusXp) || 0}" /></div>
+        </div>
+        <div class="field"><label for="event-mode">Mukofot kimga beriladi</label><select id="event-mode" class="select"><option value="everyone" ${editing && editing.rewardMode === "everyone" ? "selected" : ""}>Barcha foydalanuvchiga</option><option value="winners" ${editing && editing.rewardMode === "winners" ? "selected" : ""}>G'oliblarga tanlangan Telegram ID'lar</option></select></div>
+        <div class="field"><label for="event-winners">G'oliblar ID'si (vergul bilan, g'oliblar rejimida)</label><input id="event-winners" class="input" value="${esc(editing && (editing.winnerIds || []).join(",") || "")}" placeholder="123456789, 987654321" /></div>
+        <div class="flex gap-2"><button class="btn btn-primary btn-pill btn-sm" type="submit">Saqlash</button>${editing ? `<button id="btn-cancel-event-edit" class="btn btn-secondary btn-pill btn-sm" type="button">Bekor qilish</button>` : ""}</div>
+      </form>
+      <div class="card flex-col gap-3">
+        <h2 class="text-base font-bold">Saqlangan turnirlar va tadbirlar</h2>
+        ${(serverAdminData.events || []).map((event) => `
+          <div class="card-sm flex-col gap-2">
+            <div class="flex items-center justify-between gap-2"><strong>${esc(event.title)}</strong><span class="pill ${event.type === "tournament" ? "pill-primary" : "pill-amber"}">${event.type === "tournament" ? "Turnir" : "Bayram"}</span></div>
+            <div class="text-xs text-muted">${esc(event.startDate)} — ${esc(event.endDate)} · ${event.subjectId ? esc(event.subjectId) : "Barcha fanlar"} · ${Number(event.bonusXp) || 0} XP / ${event.rewardMode === "winners" ? "g'olib" : "barcha"}</div>
+            ${event.rewardedAt ? `<span class="text-xs text-success">Mukofotlangan foydalanuvchilar: ${(event.rewardedUserIds || []).length}</span>` : ""}
+            <div class="flex flex-wrap gap-2">
+              <button type="button" class="btn btn-soft btn-pill btn-sm" data-event-edit="${esc(event.id)}">Tahrirlash</button>
+              <button type="button" class="btn btn-primary btn-pill btn-sm" data-event-reward="${esc(event.id)}" ${event.rewardedAt ? "disabled" : ""}>XP mukofotini berish</button>
+              <button type="button" class="btn btn-danger btn-pill btn-sm" data-event-delete="${esc(event.id)}">O'chirish</button>
+            </div>
+          </div>
+        `).join("") || `<span class="text-xs text-muted">Tadbirlar hali yaratilmagan.</span>`}
+      </div>
+    `;
+
+    document.getElementById("event-form").addEventListener("submit", async (event) => {
+      event.preventDefault();
+      try {
+        await adminAction({
+          action: "event-save",
+          id: document.getElementById("event-id").value || undefined,
+          title: document.getElementById("event-title").value,
+          type: document.getElementById("event-type").value,
+          startDate: document.getElementById("event-start").value,
+          endDate: document.getElementById("event-end").value,
+          subjectId: document.getElementById("event-subject").value,
+          bonusXp: Number(document.getElementById("event-bonus").value),
+          rewardMode: document.getElementById("event-mode").value,
+          winnerIds: document.getElementById("event-winners").value.split(",").map((id) => id.trim()).filter(Boolean)
+        });
+        await loadAdminData();
+        toast("Tadbir saqlandi.");
+        renderEvents(wrap);
+      } catch (error) {
+        toast(error.message || "Tadbirni saqlab bo'lmadi.");
+      }
+    });
+
+    document.getElementById("btn-cancel-event-edit")?.addEventListener("click", () => renderEvents(wrap));
+    wrap.querySelectorAll("[data-event-edit]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const event = (serverAdminData.events || []).find((item) => item.id === button.getAttribute("data-event-edit"));
+        if (event) renderEvents(wrap, event);
+      });
+    });
+    wrap.querySelectorAll("[data-event-reward]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        const event = (serverAdminData.events || []).find((item) => item.id === button.getAttribute("data-event-reward"));
+        if (!event || !window.confirm(`“${event.title}” tadbiri uchun ${event.bonusXp} XP mukofotini berasizmi?`)) return;
+        try {
+          const result = await adminAction({ action: "event-reward", id: event.id });
+          await loadAdminData();
+          toast(`${result.rewarded} foydalanuvchiga mukofot berildi.`);
+          renderEvents(wrap);
+        } catch (error) {
+          toast(error.message || "Mukofotni berib bo'lmadi.");
+        }
+      });
+    });
+    wrap.querySelectorAll("[data-event-delete]").forEach((button) => {
+      button.addEventListener("click", async () => {
+        if (!window.confirm("Tadbirni o'chirasizmi? Berilgan XP loglari saqlanib qoladi.")) return;
+        try {
+          await adminAction({ action: "event-delete", id: button.getAttribute("data-event-delete") });
+          await loadAdminData();
+          renderEvents(wrap);
+        } catch (error) {
+          toast(error.message || "Tadbirni o'chirib bo'lmadi.");
+        }
+      });
+    });
+  }
+
   function renderSettings(wrap) {
     const cfg = Store.getConfig();
     wrap.innerHTML = `
@@ -839,7 +1098,7 @@
           <label class="switch"><input id="flag-maint" type="checkbox" ${cfg.maintenanceMode ? "checked" : ""} /><span class="switch-slider"></span></label>
         </div>
         <div class="setting-row">
-          <div><strong>1v1 Duel moduli</strong></div>
+          <div><strong>Duel xonalari moduli</strong></div>
           <label class="switch"><input id="flag-duels" type="checkbox" ${cfg.featureFlags.duels ? "checked" : ""} /><span class="switch-slider"></span></label>
         </div>
         <div class="setting-row">

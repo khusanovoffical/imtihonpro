@@ -67,7 +67,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     ])
     await update.message.reply_text(
         f"Assalomu alaykum, {user.first_name}! 👋\n\n"
-        "ImtihonPro — 9 ta fan bo'yicha 100% bepul testlar, 1v1 duel va QR sertifikatlar platformasi.\n"
+        "ImtihonPro — 9 ta fan bo'yicha 100% bepul testlar, 10 kishilik Duel va QR sertifikatlar platformasi.\n"
         "Boshlash uchun quyidagi tugmani bosing:",
         reply_markup=kb,
     )

@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>ImtihonPro — Bilimingizni sinang va sertifikat oling</title>
-  <meta name="description" content="ImtihonPro — 100% bepul, tez va yengil ta'lim platformasi va Telegram Mini App. 9 fan, 1v1 duel, QR sertifikat." />
+  <meta name="description" content="ImtihonPro — 100% bepul, tez va yengil ta'lim platformasi va Telegram Mini App. 9 fan, 10 kishilik duel, QR sertifikat." />
   <meta name="theme-color" content="#2563eb" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -58,9 +58,16 @@
           <a id="landing-login" class="btn btn-primary btn-pill btn-lg" href="https://t.me/imtihonproXbot?start=login" target="_blank" rel="noopener noreferrer" data-i18n="landing_login">Kirish / Ro'yxatdan o'tish</a>
           <form class="login-code-form" data-auth-code-form>
             <label for="landing-auth-code">Botdan olingan 5 xonali kod</label>
-            <div class="login-code-controls">
-              <input id="landing-auth-code" class="input" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="one-time-code" placeholder="12345" aria-label="5 xonali kirish kodi" />
+            <div class="login-code-digits" aria-label="5 xonali kirish kodi">
+              <input id="landing-auth-code" class="login-code-digit" data-auth-digit type="text" inputmode="numeric" maxlength="5" autocomplete="one-time-code" aria-label="1-raqam" />
+              <input class="login-code-digit" data-auth-digit type="text" inputmode="numeric" maxlength="1" aria-label="2-raqam" />
+              <input class="login-code-digit" data-auth-digit type="text" inputmode="numeric" maxlength="1" aria-label="3-raqam" />
+              <input class="login-code-digit" data-auth-digit type="text" inputmode="numeric" maxlength="1" aria-label="4-raqam" />
+              <input class="login-code-digit" data-auth-digit type="text" inputmode="numeric" maxlength="1" aria-label="5-raqam" />
+            </div>
+            <div class="login-code-actions">
               <button class="btn btn-secondary btn-pill" type="submit">Kodni tasdiqlash</button>
+              <button class="btn btn-soft btn-pill" data-paste-auth type="button">📋 Kodni qo'yish</button>
             </div>
             <span class="login-code-error text-xs text-danger hidden" aria-live="polite"></span>
           </form>
@@ -142,9 +149,16 @@
             </div>
             <form class="login-code-form" data-auth-code-form>
               <label for="gate-auth-code">5 xonali kirish kodi</label>
-              <div class="login-code-controls">
-                <input id="gate-auth-code" class="input" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="one-time-code" placeholder="12345" aria-label="5 xonali kirish kodi" />
+              <div class="login-code-digits" aria-label="5 xonali kirish kodi">
+                <input id="gate-auth-code" class="login-code-digit" data-auth-digit type="text" inputmode="numeric" maxlength="5" autocomplete="one-time-code" aria-label="1-raqam" />
+                <input class="login-code-digit" data-auth-digit type="text" inputmode="numeric" maxlength="1" aria-label="2-raqam" />
+                <input class="login-code-digit" data-auth-digit type="text" inputmode="numeric" maxlength="1" aria-label="3-raqam" />
+                <input class="login-code-digit" data-auth-digit type="text" inputmode="numeric" maxlength="1" aria-label="4-raqam" />
+                <input class="login-code-digit" data-auth-digit type="text" inputmode="numeric" maxlength="1" aria-label="5-raqam" />
+              </div>
+              <div class="login-code-actions">
                 <button class="btn btn-secondary btn-pill" type="submit">Tasdiqlash</button>
+                <button class="btn btn-soft btn-pill" data-paste-auth type="button">📋 Kodni qo'yish</button>
               </div>
               <span class="login-code-error text-xs text-danger hidden" aria-live="polite"></span>
             </form>
@@ -445,7 +459,7 @@
                     </div>
                     <div>
                       <div class="mode-card-title" data-i18n="mode_duel">Do'st bilan duel</div>
-                      <div class="mode-card-sub" data-i18n="mode_duel_sub">1v1 bellashuv</div>
+                      <div class="mode-card-sub" data-i18n="mode_duel_sub">10 kishilik jonli xona</div>
                     </div>
                   </button>
 
@@ -590,7 +604,7 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
                     <span data-i18n="back">Orqaga</span>
                   </button>
-                  <h1 class="text-lg font-bold" data-i18n="duel_title">Do'st bilan duel (1v1)</h1>
+                  <h1 class="text-lg font-bold" data-i18n="duel_title">10 kishilik jonli Duel</h1>
                 </div>
                 <button type="button" class="btn btn-soft btn-pill btn-sm" data-nav="referral" data-i18n="referral_title">Referal</button>
               </div>

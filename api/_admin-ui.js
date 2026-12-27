@@ -54,6 +54,7 @@ module.exports = async function adminUi(req, res) {
           <button type="button" class="sidebar-link" data-admin-tab="ai">🤖 <span class="nav-label">AI Avto-test</span></button>
           <button type="button" class="sidebar-link" data-admin-tab="tests">📚 <span class="nav-label">Testlar & Shikoyatlar</span></button>
           <button type="button" class="sidebar-link" data-admin-tab="ads">📢 <span class="nav-label">Reklama tarqatish</span></button>
+          <button type="button" class="sidebar-link" data-admin-tab="events">🏆 <span class="nav-label">Turnir & Tadbirlar</span></button>
           <button type="button" class="sidebar-link" data-admin-tab="certs">🎓 <span class="nav-label">Sertifikatlar</span></button>
           <button type="button" class="sidebar-link" data-admin-tab="users">🛡 <span class="nav-label">Anti-Cheat & Promo</span></button>
           <button type="button" class="sidebar-link" data-admin-tab="settings">⚙️ <span class="nav-label">Tizim sozlamalari</span></button>
@@ -68,7 +69,7 @@ module.exports = async function adminUi(req, res) {
           <div class="topbar-right"><span class="pill pill-success">● Telegram Bot Sync</span><button id="admin-theme-toggle" type="button" class="icon-btn" aria-label="Toggle theme">🌙</button></div>
         </div>
         <div class="admin-mobile-tabs">
-          <button type="button" class="tab-btn active" data-admin-tab="overview">Umumiy</button><button type="button" class="tab-btn" data-admin-tab="ai">AI</button><button type="button" class="tab-btn" data-admin-tab="tests">Testlar</button><button type="button" class="tab-btn" data-admin-tab="ads">E'lonlar</button><button type="button" class="tab-btn" data-admin-tab="certs">Sertifikat</button><button type="button" class="tab-btn" data-admin-tab="users">Foydalanuvchi</button><button type="button" class="tab-btn" data-admin-tab="settings">Sozlamalar</button>
+          <button type="button" class="tab-btn active" data-admin-tab="overview">Umumiy</button><button type="button" class="tab-btn" data-admin-tab="ai">AI</button><button type="button" class="tab-btn" data-admin-tab="tests">Testlar</button><button type="button" class="tab-btn" data-admin-tab="ads">E'lonlar</button><button type="button" class="tab-btn" data-admin-tab="events">Tadbirlar</button><button type="button" class="tab-btn" data-admin-tab="certs">Sertifikat</button><button type="button" class="tab-btn" data-admin-tab="users">Foydalanuvchi</button><button type="button" class="tab-btn" data-admin-tab="settings">Sozlamalar</button>
         </div>
       </header>
       <main class="page-body" id="admin-content"></main>

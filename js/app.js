@@ -213,6 +213,30 @@
     } else {
       media.alt = "";
     }
+    const recordView = () => {
+      if (!Store.getAuth().authenticated) return;
+      const key = `ip_ad_view_${ad.type}_${ad.mediaUrl}_${ad.url || ""}`;
+      let viewId;
+      try {
+        viewId = sessionStorage.getItem(key);
+        if (!viewId) {
+          viewId = window.crypto && window.crypto.randomUUID
+            ? window.crypto.randomUUID()
+            : `${Date.now().toString(36)}_${Math.random().toString(36).slice(2)}_${Math.random().toString(36).slice(2)}`;
+          sessionStorage.setItem(key, viewId);
+        }
+      } catch {}
+      if (!viewId) return;
+      const api = Store.getApiBase();
+      if (api) {
+        fetch(`${api}/api/ad/view`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...Store.getAuthHeaders() },
+          body: JSON.stringify({ viewId })
+        }).catch((error) => console.warn("Ad view analytics request failed:", error.message));
+      }
+    };
+    media.addEventListener(ad.type === "video" ? "loadeddata" : "load", recordView, { once: true });
 
     const targetUrl = Store.safeUrl(ad.url);
     if (targetUrl) {
@@ -228,6 +252,8 @@
     }
     slot.classList.add(ad.aspectRatio === "9:16" ? "ratio-tall" : "ratio-wide");
     slot.classList.remove("hidden");
+    if (ad.type === "image" && media.complete && media.naturalWidth > 0 ||
+        ad.type === "video" && media.readyState >= 2) recordView();
   }
 
   function renderHeader() {
@@ -485,17 +511,26 @@
       const form = event.target.closest("[data-auth-code-form]");
       if (!form) return;
       event.preventDefault();
-      const input = form.querySelector("input");
+      if (form.dataset.submitting === "true") return;
+      const code = Array.from(form.querySelectorAll("[data-auth-digit]"), (input) => input.value).join("");
       const error = form.querySelector(".login-code-error");
-      const result = await loginWithCode(input.value);
+      form.dataset.submitting = "true";
+      const result = await loginWithCode(code);
       if (error) {
         error.textContent = result.ok ? "" : result.error;
         error.classList.toggle("hidden", result.ok);
       }
-      if (result.ok) input.value = "";
+      if (result.ok) form.querySelectorAll("[data-auth-digit]").forEach((input) => { input.value = ""; });
+      form.dataset.submitting = "false";
     });
 
     document.addEventListener("click", (e) => {
+      const pasteButton = e.target.closest("[data-paste-auth]");
+      if (pasteButton) {
+        readAuthClipboard(pasteButton.closest("[data-auth-code-form]"), true);
+        return;
+      }
+
       if (e.target.closest(".js-theme-toggle")) {
         toggleTheme();
         return;
@@ -613,6 +648,59 @@
         return;
       }
     });
+
+    document.addEventListener("input", (event) => {
+      const input = event.target.closest("[data-auth-digit]");
+      if (!input) return;
+      const form = input.closest("[data-auth-code-form]");
+      const error = form.querySelector(".login-code-error");
+      if (error) {
+        error.textContent = "";
+        error.classList.add("hidden");
+      }
+      const digits = Array.from(form.querySelectorAll("[data-auth-digit]"));
+      const index = digits.indexOf(input);
+      const value = input.value.replace(/\D/g, "");
+      if (value.length > 1) {
+        setAuthCode(form, value);
+        return;
+      }
+      input.value = value;
+      if (value && digits[index + 1]) digits[index + 1].focus();
+      if (digits.every((digit) => digit.value)) submitAuthCode(form);
+    });
+
+    document.addEventListener("keydown", (event) => {
+      const input = event.target.closest("[data-auth-digit]");
+      if (!input) return;
+      const digits = Array.from(input.closest("[data-auth-code-form]").querySelectorAll("[data-auth-digit]"));
+      const index = digits.indexOf(input);
+      if (event.key === "Backspace" && !input.value && digits[index - 1]) digits[index - 1].focus();
+      if (event.key === "ArrowLeft" && digits[index - 1]) digits[index - 1].focus();
+      if (event.key === "ArrowRight" && digits[index + 1]) digits[index + 1].focus();
+    });
+
+    document.addEventListener("paste", (event) => {
+      const input = event.target.closest("[data-auth-digit]");
+      if (!input) return;
+      const form = input.closest("[data-auth-code-form]");
+      const pasted = (event.clipboardData || window.clipboardData).getData("text");
+      if (/^\d{5}$/.test(pasted.trim())) {
+        event.preventDefault();
+        setAuthCode(form, pasted.trim());
+      }
+    });
+
+    const checkClipboardOnReturn = () => {
+      if (document.visibilityState && document.visibilityState !== "visible") return;
+      const form = Array.from(document.querySelectorAll("[data-auth-code-form]"))
+        .find((candidate) => candidate.offsetParent !== null);
+      if (form && Array.from(form.querySelectorAll("[data-auth-digit]")).every((digit) => !digit.value)) {
+        readAuthClipboard(form, false);
+      }
+    };
+    document.addEventListener("visibilitychange", checkClipboardOnReturn);
+    window.addEventListener("focus", checkClipboardOnReturn);
 
     document.getElementById("btn-splash-next")?.addEventListener("click", () => {
       const state = Store.getState();
@@ -767,6 +855,52 @@
     return result;
   }
 
+  function setAuthCode(form, code) {
+    const digits = Array.from(form.querySelectorAll("[data-auth-digit]"));
+    digits.forEach((input) => { input.value = ""; });
+    String(code).slice(0, 5).split("").forEach((digit, index) => {
+      if (digits[index]) digits[index].value = digit;
+    });
+    if (digits.every((digit) => digit.value)) submitAuthCode(form);
+    else digits.find((digit) => !digit.value)?.focus();
+  }
+
+  function submitAuthCode(form) {
+    if (form.dataset.submitting === "true") return;
+    if (typeof form.requestSubmit === "function") form.requestSubmit();
+    else form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  }
+
+  async function readAuthClipboard(form, showError) {
+    if (!form) return;
+    const showPasteHint = () => {
+      if (!showError) return;
+      const error = form.querySelector(".login-code-error");
+      if (error) {
+        error.textContent = "Clipboardga ruxsat yo'q. Kod katagida uzoq bosib, “Qo'yish”ni tanlang.";
+        error.classList.remove("hidden");
+      }
+    };
+    if (!window.isSecureContext || !navigator.clipboard || !navigator.clipboard.readText) {
+      showPasteHint();
+      return;
+    }
+    try {
+      const value = (await navigator.clipboard.readText()).trim();
+      if (/^\d{5}$/.test(value)) {
+        setAuthCode(form, value);
+      } else if (showError) {
+        const error = form.querySelector(".login-code-error");
+        if (error) {
+          error.textContent = "Clipboardda 5 xonali kod topilmadi.";
+          error.classList.remove("hidden");
+        }
+      }
+    } catch {
+      showPasteHint();
+    }
+  }
+
   async function init() {
     I18N.setLang(I18N.getLang());
     applyTheme(localStorage.getItem("ip_theme") || "light");
@@ -810,15 +944,26 @@
     const duelCode = params.get("duel");
     const refCode = params.get("ref");
 
-    if (refCode && refCode !== Store.getState().referralCode && !localStorage.getItem("ip_ref_used")) {
-      localStorage.setItem("ip_ref_used", refCode);
+    if (refCode) {
       const api = Store.getApiBase();
       if (api) {
-        fetch(`${api}/api/referral/claim`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", ...Store.getAuthHeaders() },
-          body: JSON.stringify({ refCode })
-        }).catch(() => {});
+        try {
+          const claim = await fetch(`${api}/api/referral/claim`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...Store.getAuthHeaders() },
+            body: JSON.stringify({ refCode })
+          });
+          if (claim.ok) {
+            const cleanParams = new URLSearchParams(location.search);
+            cleanParams.delete("ref");
+            const cleanSearch = cleanParams.toString();
+            history.replaceState({}, "", location.pathname + (cleanSearch ? "?" + cleanSearch : ""));
+          } else {
+            console.warn("Referral claim was rejected:", claim.status);
+          }
+        } catch (error) {
+          console.warn("Referral claim could not be saved:", error.message);
+        }
       }
     }
 

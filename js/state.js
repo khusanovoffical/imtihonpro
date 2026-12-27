@@ -408,6 +408,19 @@
       ["xp", "completedTests", "testsSolved", "totalCorrect", "totalAnswered"].forEach((key) => {
         stats[key] = Math.max(Number(remoteStats[key]) || 0, Number(localStats[key]) || 0);
       });
+      if (Number.isFinite(Number(remoteStats.adminXpAdjustment))) {
+        const remoteAdjustment = Number(remoteStats.adminXpAdjustment);
+        const localAdjustment = Number(localStats.adminXpAdjustment) || 0;
+        const localXpWithServerAdjustment = Math.max(0,
+          (Number(localStats.xp) || 0) + remoteAdjustment - localAdjustment
+        );
+        stats.adminXpAdjustment = remoteAdjustment;
+        stats.xp = Math.max(Number(remoteStats.xp) || 0, localXpWithServerAdjustment);
+        stats.xpBase = Math.max(
+          Number(remoteStats.xpBase) || 0,
+          stats.xp - remoteAdjustment
+        );
+      }
       if (remoteDate === localDate) {
         stats.streak = Math.max(Number(remoteStats.streak) || 0, Number(localStats.streak) || 0);
         stats.dailySolved = Math.max(Number(remoteStats.dailySolved) || 0, Number(localStats.dailySolved) || 0);
