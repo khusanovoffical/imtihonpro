@@ -3,7 +3,7 @@ const { sendJson, getBody, isAdminId, telegram, readDatabase, writeDatabase } = 
 const { createBackup } = require("./_backup");
 
 function appUrl(pathname = "") {
-  const base = (process.env.WEBAPP_URL || "").replace(/\/+$/, "");
+  const base = (process.env.WEBAPP_URL || "https://khusanovoffical.github.io/imtihonpro/").replace(/\/+$/, "");
   if (!/^https:\/\//i.test(base)) throw new Error("WEBAPP_URL must be an HTTPS URL");
   return `${base}/${pathname}`;
 }
@@ -25,6 +25,7 @@ async function sendText(chatId, text, replyMarkup) {
 }
 
 module.exports = async function telegramWebhook(req, res) {
+  if (req.method === "GET") return sendJson(res, 200, { ok: true });
   if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
   const secret = process.env.WEBHOOK_SECRET || "";
   if (!secret || req.headers["x-telegram-bot-api-secret-token"] !== secret) return sendJson(res, 403, { ok: false });
@@ -72,6 +73,9 @@ module.exports = async function telegramWebhook(req, res) {
       await sendText(message.chat.id, "Admin hisobingiz tasdiqlandi.", {
         inline_keyboard: [[{ text: "Boshqaruvni ochish", web_app: { url: appUrl("admin.html") } }]]
       });
+    } else if (command === "/admin") {
+      await writeDatabase(database);
+      await sendText(message.chat.id, "Admin paneli faqat administratorlar uchun mavjud.");
     } else if (command === "/backup" && isAdminId(user.id)) {
       await writeDatabase(database);
       const backup = await createBackup();

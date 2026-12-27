@@ -14,6 +14,7 @@ const routes = {
   leaderboard: require("./_leaderboard"),
   reports: require("./_reports"),
   telegram: require("./_telegram"),
+  webhook: require("./_telegram"),
   tests: require("./_tests"),
   verify: require("./_verify"),
   "auth/exchange": require("./auth/_exchange"),
@@ -27,18 +28,25 @@ const routes = {
 
 module.exports = async function routeApi(req, res) {
   let pathname;
+  let routeQuery;
   try {
-    pathname = new URL(req.url || "/", "http://localhost").pathname;
+    const requestUrl = new URL(req.url || "/", "http://localhost");
+    pathname = requestUrl.pathname;
+    routeQuery = requestUrl.searchParams.get("__route");
   } catch {
     return sendJson(res, 400, { error: "Invalid request path" });
   }
 
-  const match = pathname.match(/^\/api\/(.+)$/);
-  if (!match) return sendJson(res, 404, { error: "Not found" });
+  let routePath = pathname.replace(/^\/api(?=\/|$)/, "");
+  const rewrittenRoute = req.query && req.query.__route;
+  if (typeof rewrittenRoute === "string") routePath = rewrittenRoute;
+  else if (routeQuery !== null && routeQuery !== undefined) routePath = routeQuery;
+  routePath = routePath.replace(/^\/+|\/+$/g, "");
+  if (!routePath) return sendJson(res, 404, { error: "Not found" });
 
   let segments;
   try {
-    segments = match[1].split("/").map(decodeURIComponent);
+    segments = routePath.split("/").map(decodeURIComponent);
   } catch {
     return sendJson(res, 400, { error: "Invalid request path" });
   }

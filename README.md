@@ -24,11 +24,11 @@ Repository'ni Vercel'ga import qiling (Root Directory: repository root; Build Co
 | `BOT_TOKEN` | Majburiy, maxfiy | BotFather bergan bot tokeni. Faqat Vercel server muhitida saqlang. |
 | `ADMIN_IDS` | Majburiy | Admin Telegram user ID'lari, vergul bilan ajratiladi. |
 | `STORAGE_CHAT_ID` | Majburiy | Botga post qilish va pinlash huquqi berilgan private kanal ID'si. |
-| `WEBAPP_URL` | Majburiy | HTTPS deploy manzili, masalan Vercel project URL'i; oxirida `/` qo'ymang. |
+| `WEBAPP_URL` | Majburiy | `https://khusanovoffical.github.io/imtihonpro/` |
 | `WEBHOOK_SECRET` | Majburiy, maxfiy | Telegram webhook `secret_token` tekshiruvi uchun tasodifiy qiymat. |
 | `CRON_SECRET` | Majburiy, maxfiy | Kundalik backup endpoint'ini himoyalovchi tasodifiy qiymat. |
 
-Deploydan so'ng BotFather'da Vercel domenini Mini App domeni sifatida ruxsat bering. Telegram Bot API `setWebhook` orqali webhook URL'ini `https://<deploy-domain>/api/telegram` qilib, `WEBHOOK_SECRET` qiymatini `secret_token` sifatida o'rnating. Private storage kanalida botga xabar yuborish va xabarni pinlash huquqlari kerak. Kundalik backup Vercel Cron orqali har kuni 02:00 UTC'da bajariladi. Admin bot ichida `/admin` yuboradi; boshqaruv HTML'i va admin API'lari server tokeni bilan himoyalangan.
+Deploydan so'ng BotFather'da Vercel domenini Mini App domeni sifatida ruxsat bering. Telegram Bot API `setWebhook` orqali webhook URL'ini `https://<deploy-domain>/api/webhook` qilib, `WEBHOOK_SECRET` qiymatini `secret_token` sifatida o'rnating. Private storage kanalida botga xabar yuborish va xabarni pinlash huquqlari kerak. Kundalik backup Vercel Cron orqali har kuni 02:00 UTC'da bajariladi. Admin bot ichida `/admin` yuboradi; boshqaruv HTML'i va admin API'lari server tokeni bilan himoyalangan.
 
 Vercel uchun `api/` ichidagi kod faqat Node.js built-in API'lardan foydalanadi; dependency o'rnatish yoki frontend build yo'q. `bot/bot.py` — avvalgi, ixtiyoriy polling bot; Vercel webhook deploy'i uni ishga tushirishni talab qilmaydi.
 

@@ -461,7 +461,7 @@
             </div>
             <div class="field">
               <label>Havola (URL)</label>
-              <input id="ad-btn-url" class="input" value="https://t.me/imtihonpro_bot" />
+              <input id="ad-btn-url" class="input" value="https://t.me/imtihonproXbot" />
             </div>
           </div>
           <div class="field">

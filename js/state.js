@@ -7,7 +7,7 @@
   const LEGACY_STORAGE_KEY = "imtihonpro_state_v1";
   const SCHEMA_VERSION = 2;
   const CONFIG_URL = "data/config.json";
-  const DEFAULT_BOT_USERNAME = "imtihonpro_bot";
+  const DEFAULT_BOT_USERNAME = "imtihonproXbot";
 
   const SUBJECTS = [
     { id: "matematika", key: "subj_matematika", category: "exact", color: "primary", code: "∑" },
@@ -547,8 +547,7 @@
   }
 
   function getBotUrl(startParam = "") {
-    const uname = (remoteConfig.botUsername || DEFAULT_BOT_USERNAME).replace(/^@/, "");
-    return `https://t.me/${uname}${startParam ? "?start=" + encodeURIComponent(startParam) : ""}`;
+    return `https://t.me/${DEFAULT_BOT_USERNAME}${startParam ? "?start=" + encodeURIComponent(startParam) : ""}`;
   }
 
   function getAuthHeaders() {
