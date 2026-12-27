@@ -1,11 +1,19 @@
 const fs = require("fs");
 const path = require("path");
-const { sendJson } = require("./_lib");
+const { sendJson, readDatabase } = require("./_lib");
 
-module.exports = function tests(req, res) {
+module.exports = async function tests(req, res) {
   if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed" });
   try {
     const bank = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "tests.json"), "utf8"));
+    if (process.env.BOT_TOKEN && process.env.STORAGE_CHAT_ID) {
+      const database = await readDatabase();
+      const generated = Array.isArray(database.generatedQuestions) ? database.generatedQuestions : [];
+      generated.forEach((question) => {
+        if (!bank.subjects[question.subjectId]) bank.subjects[question.subjectId] = [];
+        bank.subjects[question.subjectId].push(question);
+      });
+    }
     res.setHeader("Cache-Control", "public, max-age=60");
     return sendJson(res, 200, bank);
   } catch (error) {

@@ -190,6 +190,23 @@
             <button type="button" class="btn btn-success btn-pill btn-sm" id="btn-approve-ai">✓ Tasdiqlash</button>
           </div>
         </div>
+
+        <div class="card flex-col gap-3">
+          <h2 class="text-base font-bold">Talab bo'yicha AI test yaratish</h2>
+          <div id="ai-provider-status" class="flex flex-wrap gap-2"><span class="text-xs text-muted">Providerlar tekshirilmoqda...</span></div>
+          <div class="stats-grid-2">
+            <div class="field"><label for="ai-subject">Fan</label><select id="ai-subject" class="select">${Store.SUBJECTS.map((s) => `<option value="${s.id}">${esc(I18N.t(s.key))}</option>`).join("")}</select></div>
+            <div class="field"><label for="ai-grade">Sinf</label><select id="ai-grade" class="select">${Array.from({ length: 7 }, (_, i) => `<option value="${i + 5}">${i + 5}-sinf</option>`).join("")}</select></div>
+            <div class="field"><label for="ai-difficulty">Qiyinlik</label><select id="ai-difficulty" class="select"><option value="easy">Oson</option><option value="medium">O'rta</option><option value="hard">Qiyin</option></select></div>
+            <div class="field"><label for="ai-count">Savollar soni</label><input id="ai-count" class="input" type="number" min="1" max="50" value="10" /></div>
+            <div class="field"><label for="ai-provider">AI provider</label><select id="ai-provider" class="select"><option value="gemini">Gemini</option><option value="groq">Groq</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="mistral">Mistral</option><option value="deepseek">DeepSeek</option></select></div>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <button id="btn-generate-tests" type="button" class="btn btn-primary btn-pill">AI bilan yaratish</button>
+            <button id="btn-ai-prompt" type="button" class="btn btn-secondary btn-pill">Tayyor Prompt</button>
+          </div>
+          <p class="text-xs text-muted">Kalitlar faqat Vercel environment variables orqali beriladi; hech qaysi API kaliti brauzerga yuborilmaydi.</p>
+        </div>
       </div>
     `;
 
@@ -210,6 +227,49 @@
       });
       Store.saveState();
       toast("Savol bazaga qo'shildi!");
+    });
+    Promise.resolve().then(async () => fetch("./api/admin-generate", { headers: await adminHeaders(), cache: "no-store" }))
+      .then((response) => response.ok ? response.json() : Promise.reject(new Error("Provider status unavailable")))
+      .then((result) => {
+        document.getElementById("ai-provider-status").innerHTML = Object.entries(result.providers || {})
+          .map(([name, enabled]) => `<span class="pill ${enabled ? "pill-success" : "pill-neutral"}">${esc(name)} · ${enabled ? "faol" : "kalit yo'q"}</span>`).join("");
+      })
+      .catch((error) => {
+        console.error("AI provider status unavailable:", error);
+        document.getElementById("ai-provider-status").textContent = "Provider holatini olib bo'lmadi.";
+      });
+    document.getElementById("btn-generate-tests").addEventListener("click", async () => {
+      const button = document.getElementById("btn-generate-tests");
+      button.disabled = true;
+      try {
+        const response = await fetch("./api/admin-generate", {
+          method: "POST", headers: { "Content-Type": "application/json", ...await adminHeaders() },
+          body: JSON.stringify({
+            subjectId: document.getElementById("ai-subject").value,
+            grade: Number(document.getElementById("ai-grade").value),
+            difficulty: document.getElementById("ai-difficulty").value,
+            count: Number(document.getElementById("ai-count").value),
+            provider: document.getElementById("ai-provider").value
+          })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
+        toast(`${result.count} ta savol testlar bazasiga qo'shildi.`);
+      } catch (error) {
+        console.error("AI question generation failed:", error);
+        toast(error.message || "AI savollarini yaratib bo'lmadi.");
+      } finally {
+        button.disabled = false;
+      }
+    });
+    document.getElementById("btn-ai-prompt").addEventListener("click", () => {
+      const subject = document.getElementById("ai-subject").value;
+      const grade = document.getElementById("ai-grade").value;
+      const difficulty = document.getElementById("ai-difficulty").value;
+      const count = document.getElementById("ai-count").value;
+      const prompt = `O'zbek tilida ${grade}-sinf ${subject} fani uchun ${difficulty} darajadagi ${count} ta test yarating. Faqat quyidagi ImtihonPro JSON formatini qaytaring: {"questions":[{"question":"savol","options":["A","B","C","D"],"answer":0,"explanation":"izoh"}]}. Har savolda aynan 4 variant va answer 0-3 indeksi bo'lsin.`;
+      navigator.clipboard.writeText(prompt).then(() => toast("Tayyor Prompt nusxalandi."))
+        .catch((error) => { console.error("Could not copy AI prompt:", error); toast("Promptni nusxalab bo'lmadi."); });
     });
   }
 
@@ -304,6 +364,15 @@
             `).join("")
         }
       </div>
+      <div class="card flex-col gap-3">
+        <h3 class="text-base font-bold">JSON fayldan savollar yuklash</h3>
+        <div class="flex flex-wrap gap-2">
+          <input id="questions-json-file" type="file" accept="application/json,.json" class="input" />
+          <button id="btn-import-questions" type="button" class="btn btn-primary btn-pill">JSON yuklash</button>
+          <button id="btn-copy-tests-prompt" type="button" class="btn btn-secondary btn-pill">Tayyor Prompt</button>
+        </div>
+        <p class="text-xs text-muted">JSON: {"subjects":{"matematika":[{"question":"...","options":["A","B","C","D"],"answer":0,"explanation":"..."}]}}.</p>
+      </div>
     `;
 
     document.getElementById("btn-add-q").addEventListener("click", () => {
@@ -329,6 +398,28 @@
     document.getElementById("btn-export-tests").addEventListener("click", () => {
       downloadJson("custom_questions.json", state.adminQuestions);
       toast("JSON yuklab olindi!");
+    });
+    document.getElementById("btn-import-questions").addEventListener("click", async () => {
+      const file = document.getElementById("questions-json-file").files[0];
+      if (!file) return toast("Avval JSON faylni tanlang.");
+      try {
+        const parsed = JSON.parse(await file.text());
+        const response = await fetch("./api/admin-import", {
+          method: "POST", headers: { "Content-Type": "application/json", ...await adminHeaders() },
+          body: JSON.stringify(parsed)
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
+        toast(`${result.count} ta savol bazaga yuklandi.`);
+      } catch (error) {
+        console.error("Question JSON import failed:", error);
+        toast(error.message || "JSON faylni yuklab bo'lmadi.");
+      }
+    });
+    document.getElementById("btn-copy-tests-prompt").addEventListener("click", () => {
+      const prompt = "Istalgan fan, sinf, qiyinlik va savollar sonini aniqlang va O'zbek tilida testlar yarating. Faqat ImtihonPro JSON qaytaring: {\"subjects\":{\"matematika\":[{\"question\":\"savol\",\"options\":[\"A\",\"B\",\"C\",\"D\"],\"answer\":0,\"explanation\":\"izoh\"}]}}. Boshqa fan uchun matematika kalitini quyidagilardan biriga almashtiring: ona_tili, ingliz_tili, informatika, biologiya, tarix, geografiya, kimyo, fizika. Javob indeksi 0-3 oralig'ida, variantlar 4 ta bo'lsin.";
+      navigator.clipboard.writeText(prompt).then(() => toast("Tayyor Prompt nusxalandi."))
+        .catch((error) => { console.error("Could not copy import prompt:", error); toast("Promptni nusxalab bo'lmadi."); });
     });
 
     wrap.querySelectorAll("[data-del-q]").forEach((b) => {
@@ -451,6 +542,16 @@
     const cfg = Store.getConfig();
     wrap.innerHTML = `
       <div class="card flex-col gap-3">
+        <h2 class="text-base font-bold">Sertifikat talablari va fan dizaynlari</h2>
+        <div class="stats-grid-2">
+          <div class="field"><label for="cert-min-questions">Minimal savollar (kamida 20)</label><input id="cert-min-questions" class="input" type="number" min="20" max="200" value="${Math.max(20, Number((cfg.certificateRules || {}).minQuestions) || 20)}" /></div>
+          <div class="field"><label for="cert-min-percent">Minimal natija (kamida 60%)</label><input id="cert-min-percent" class="input" type="number" min="60" max="100" value="${Math.max(60, Number((cfg.certificateRules || {}).minPercent) || 60)}" /></div>
+        </div>
+        <div class="field"><label for="cert-styles-json">Fanlar bo'yicha dizayn ranglari (JSON)</label><textarea id="cert-styles-json" class="textarea" rows="8">${esc(JSON.stringify(cfg.certificateStyles || {}, null, 2))}</textarea></div>
+        <button id="btn-save-cert-rules" type="button" class="btn btn-primary btn-pill btn-sm" style="align-self:flex-start;">Talab va dizaynlarni saqlash</button>
+      </div>
+
+      <div class="card flex-col gap-3">
         <h2 class="text-base font-bold">Asoschi / Direktor imzosi (PNG)</h2>
         <div class="stats-grid-2">
           <div class="field">
@@ -488,6 +589,29 @@
         </div>
       </div>
     `;
+
+    document.getElementById("btn-save-cert-rules").addEventListener("click", async () => {
+      const minQuestions = Number(document.getElementById("cert-min-questions").value);
+      const minPercent = Number(document.getElementById("cert-min-percent").value);
+      if (!Number.isInteger(minQuestions) || minQuestions < 20 || minQuestions > 200 ||
+          !Number.isInteger(minPercent) || minPercent < 60 || minPercent > 100) {
+        return toast("Minimal talablar 20 savol va 60% dan past bo'lmasligi kerak.");
+      }
+      let styles;
+      try {
+        styles = JSON.parse(document.getElementById("cert-styles-json").value || "{}");
+        if (!styles || Array.isArray(styles) || typeof styles !== "object" ||
+            Object.values(styles).some((style) => !style || typeof style !== "object" ||
+              Object.values(style).some((color) => typeof color !== "string" || !/^#[0-9a-f]{3,8}$/i.test(color)))) {
+          throw new Error("Invalid style values");
+        }
+      } catch (error) {
+        return toast(`Dizayn JSON noto'g'ri: ${error.message}`);
+      }
+      cfg.certificateRules = { minQuestions, minPercent };
+      cfg.certificateStyles = styles;
+      if (await Store.updateConfig(cfg)) toast("Sertifikat talablari va dizaynlari saqlandi.");
+    });
 
     document.getElementById("sig-file").addEventListener("change", (e) => {
       const f = e.target.files && e.target.files[0];
@@ -609,6 +733,19 @@
       </div>
 
       <div class="card flex-col gap-3">
+        <h2 class="text-base font-bold">Fanlarni yoqish va ikonkalari</h2>
+        ${Store.SUBJECTS.map((subject) => `
+          <div class="setting-row">
+            <strong>${esc(I18N.t(subject.key))}</strong>
+            <input class="input" style="max-width:100px" aria-label="${esc(subject.id)} icon" data-subject-icon="${esc(subject.id)}" maxlength="12" value="${esc((cfg.subjectIcons || {})[subject.id] || subject.code)}" />
+            <input type="checkbox" aria-label="${esc(subject.id)} enabled" data-subject-enabled="${esc(subject.id)}" ${(!cfg.subjectEnabled || cfg.subjectEnabled[subject.id] !== false) ? "checked" : ""} />
+          </div>
+        `).join("")}
+        <div class="field"><label for="brand-logo-text">Platforma logotipi matni</label><input id="brand-logo-text" class="input" value="${esc(cfg.brandName || "ImtihonPro")}" /></div>
+        <button id="btn-save-subjects" type="button" class="btn btn-primary btn-pill btn-sm" style="align-self:flex-start;">Fan sozlamalarini saqlash</button>
+      </div>
+
+      <div class="card flex-col gap-3">
         <h2 class="text-base font-bold">Zaxira nusxa va sozlamalar</h2>
         <p class="text-xs text-secondary">Ma'lumotlar har kuni shaxsiy Telegram kanaliga zaxiralanadi.</p>
         <div class="flex flex-wrap gap-2">
@@ -624,6 +761,18 @@
     document.getElementById("flag-duels").addEventListener("change", async (e) => { cfg.featureFlags.duels = e.target.checked; if (await Store.updateConfig(cfg)) toast("Saqlandi!"); });
     document.getElementById("flag-certs").addEventListener("change", async (e) => { cfg.featureFlags.certificates = e.target.checked; if (await Store.updateConfig(cfg)) toast("Saqlandi!"); });
     document.getElementById("flag-banner").addEventListener("change", async (e) => { cfg.banner.enabled = e.target.checked; if (await Store.updateConfig(cfg)) toast("Saqlandi!"); });
+    document.getElementById("btn-save-subjects").addEventListener("click", async () => {
+      cfg.subjectEnabled = cfg.subjectEnabled || {};
+      cfg.subjectIcons = cfg.subjectIcons || {};
+      wrap.querySelectorAll("[data-subject-enabled]").forEach((input) => {
+        cfg.subjectEnabled[input.getAttribute("data-subject-enabled")] = input.checked;
+      });
+      wrap.querySelectorAll("[data-subject-icon]").forEach((input) => {
+        cfg.subjectIcons[input.getAttribute("data-subject-icon")] = input.value.trim().slice(0, 12);
+      });
+      cfg.brandName = document.getElementById("brand-logo-text").value.trim().slice(0, 40) || "ImtihonPro";
+      if (await Store.updateConfig(cfg)) toast("Fan sozlamalari saqlandi.");
+    });
     document.getElementById("btn-export-cfg").addEventListener("click", () => { downloadJson("config.json", cfg); toast("config.json yuklab olindi!"); });
     document.getElementById("btn-reset-cfg").addEventListener("click", () => {
       localStorage.removeItem("imtihonpro_admin_config");

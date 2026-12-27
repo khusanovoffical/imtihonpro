@@ -472,6 +472,10 @@
 
     const ringColor = r.percent >= 80 ? "#10b981" : r.percent >= 60 ? "#f59e0b" : "#ef4444";
     const letters = ["A", "B", "C", "D"];
+    const certRules = Store.getConfig().certificateRules || {};
+    const certMinQuestions = Math.max(20, Number(certRules.minQuestions) || 20);
+    const certMinPercent = Math.min(100, Math.max(60, Number(certRules.minPercent) || 60));
+    const canGetCertificate = Number(r.total) >= certMinQuestions && Number(r.percent) >= certMinPercent;
 
     wrap.innerHTML = `
       <div class="card flex-col gap-4">
@@ -495,7 +499,9 @@
         </div>
 
         <div class="flex flex-wrap gap-2">
-          <button id="btn-get-cert" type="button" class="btn btn-primary btn-pill">🎓 ${App.escapeHtml(t("get_certificate"))}</button>
+          ${canGetCertificate
+            ? `<button id="btn-get-cert" type="button" class="btn btn-primary btn-pill">🎓 ${App.escapeHtml(t("get_certificate"))}</button>`
+            : `<span class="text-xs text-muted">Sertifikat uchun kamida ${certMinQuestions} ta savol va ${certMinPercent}% natija kerak.</span>`}
           <button id="btn-retry-quiz" type="button" class="btn btn-secondary btn-pill">↻ ${App.escapeHtml(t("retry_test"))}</button>
           <button type="button" class="btn btn-soft btn-pill" data-nav="dashboard">${App.escapeHtml(t("go_home"))}</button>
         </div>

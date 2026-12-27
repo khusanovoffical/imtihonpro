@@ -74,7 +74,8 @@
     }
 
     currentScreen = screenId;
-    const isStandalone = screenId === "home" || screenId === "tg-gate" || screenId === "splash" || screenId === "onboarding" || (!auth.authenticated && screenId === "verify");
+    const publicVerification = screenId === "verify" && new URLSearchParams(location.search).has("verify");
+    const isStandalone = screenId === "home" || screenId === "tg-gate" || screenId === "splash" || screenId === "onboarding" || screenId === "verify" && (!auth.authenticated || publicVerification);
     document.getElementById("main-layout").classList.toggle("hidden", isStandalone);
 
     document.querySelectorAll(".screen").forEach((s) => s.classList.remove("active"));
@@ -329,7 +330,9 @@
     const grid = document.getElementById("catalog-grid");
     const q = catalogQuery.trim().toLowerCase();
 
+    const enabledSubjects = Store.getConfig().subjectEnabled || {};
     const filtered = Store.SUBJECTS.filter((s) => {
+      if (enabledSubjects[s.id] === false) return false;
       const matchCat = catalogCategory === "all" || s.category === catalogCategory;
       const matchQ = !q || t(s.key).toLowerCase().includes(q) || s.id.includes(q);
       return matchCat && matchQ;
@@ -353,7 +356,7 @@
       return `
         <button type="button" class="subject-card" data-open-subject="${s.id}">
           <div class="icon-box ${colorMap[s.color] || "icon-box-primary"}" style="font-weight:700;font-size:15px;">
-            ${s.code}
+            ${escapeHtml((Store.getConfig().subjectIcons || {})[s.id] || s.code)}
           </div>
           <div class="subject-card-body">
             <div class="flex items-center justify-between gap-2">

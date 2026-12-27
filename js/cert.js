@@ -53,41 +53,51 @@
     }
   };
 
+  const SUBJECT_STYLES = {
+    matematika: { accent: "#2563eb", border: "#1e3a8a", gold: "#b45309", badgeBg: "#eef0ff", badgeText: "#002a78" },
+    ona_tili: { accent: "#10b981", border: "#065f46", gold: "#a16207", badgeBg: "#ecfdf5", badgeText: "#065f46" },
+    ingliz_tili: { accent: "#7c3aed", border: "#4c1d95", gold: "#c2410c", badgeBg: "#f5f3ff", badgeText: "#4c1d95" },
+    informatika: { accent: "#0891b2", border: "#164e63", gold: "#ca8a04", badgeBg: "#ecfeff", badgeText: "#164e63" },
+    biologiya: { accent: "#16a34a", border: "#14532d", gold: "#a16207", badgeBg: "#f0fdf4", badgeText: "#14532d" },
+    tarix: { accent: "#b45309", border: "#78350f", gold: "#d97706", badgeBg: "#fffbeb", badgeText: "#78350f" },
+    geografiya: { accent: "#0d9488", border: "#134e4a", gold: "#ca8a04", badgeBg: "#f0fdfa", badgeText: "#134e4a" },
+    kimyo: { accent: "#db2777", border: "#831843", gold: "#b45309", badgeBg: "#fdf2f8", badgeText: "#831843" },
+    fizika: { accent: "#dc2626", border: "#7f1d1d", gold: "#d97706", badgeBg: "#fef2f2", badgeText: "#7f1d1d" }
+  };
+
   let draft = null;
 
   function ensureDraft(incoming) {
     const state = Store.getState();
-    if (incoming) {
-      draft = {
-        ...incoming,
-        template: incoming.template || "classic",
-        layout: incoming.layout || "landscape",
-        photoDataUrl: incoming.photoDataUrl || state.profile.photoDataUrl || ""
-      };
-      return draft;
-    }
-    const source = state.lastResult || state.certificates[0];
-    if (!source) {
+    const source = state.lastResult;
+    const rules = Store.getConfig().certificateRules || {};
+    const minQuestions = Math.max(20, Number(rules.minQuestions) || 20);
+    const minPercent = Math.min(100, Math.max(60, Number(rules.minPercent) || 60));
+    if (!source || !Number.isInteger(Number(source.total)) || Number(source.total) < minQuestions ||
+        !Number.isInteger(Number(source.correct)) || Number(source.correct) < 0 ||
+        Number(source.correct) > Number(source.total) ||
+        Math.round(Number(source.correct) * 100 / Number(source.total)) < minPercent ||
+        !state.profile.name || !source.subjectId || !source.date) {
       draft = null;
       return null;
     }
-    if (!draft) {
-      draft = {
-        id: source.id,
-        name: state.profile.name,
-        status: Store.getRoleLabel(),
-        subjectId: source.subjectId,
-        subjectName: source.subjectName,
-        percent: source.percent,
-        correct: source.correct,
-        total: source.total,
-        grade: source.grade,
-        date: source.date,
-        template: source.template || "classic",
-        layout: source.layout || "landscape",
-        photoDataUrl: state.profile.photoDataUrl || ""
-      };
-    }
+    const percent = Math.round(Number(source.correct) * 100 / Number(source.total));
+    const existing = (state.certificates || []).find((item) => item.id === source.id);
+    draft = existing || {
+      id: source.id,
+      name: state.profile.name,
+      status: Store.getRoleLabel(),
+      subjectId: source.subjectId,
+      subjectName: source.subjectName,
+      percent,
+      correct: Number(source.correct),
+      total: Number(source.total),
+      grade: Store.calcGrade(percent),
+      date: source.date,
+      layout: "landscape",
+      photoDataUrl: ""
+    };
+    if (!existing) saveDraftToCertificates();
     return draft;
   }
 
@@ -189,7 +199,9 @@
   async function drawCertificate(canvas, certData) {
     if (!canvas || !certData) return;
     const d = certData;
-    const tpl = TEMPLATES[d.template] || TEMPLATES.classic;
+    const base = TEMPLATES.classic;
+    const custom = Store.getConfig().certificateStyles || {};
+    const tpl = { ...base, ...(SUBJECT_STYLES[d.subjectId] || {}), ...(custom[d.subjectId] || {}) };
     const isStory = d.layout === "story";
     const W = isStory ? 1080 : 1400;
     const H = isStory ? 1920 : 990;
@@ -309,18 +321,36 @@
     }
 
     const verifyUrl = `${location.origin}${location.pathname}?verify=${encodeURIComponent(d.id)}`;
-    const qrSize = isStory ? 180 : 124;
-    const qrX = isStory ? 130 : 110;
-    const footerY = isStory ? 1500 : 815;
-    drawQrMatrix(ctx, verifyUrl, qrX, footerY - qrSize / 2, qrSize, "#0f172a", "#ffffff");
+    const qrSize = isStory ? 164 : 124;
+    const qrX = isStory ? (W - qrSize) / 2 : 110;
+    const footerY = isStory ? 1370 : 860;
+    if (isStory) {
+      ctx.strokeStyle = tpl.border;
+      ctx.lineWidth = 3;
+      roundRect(ctx, cx - 250, 1460, 500, 300, 24);
+      ctx.stroke();
+      ctx.fillStyle = tpl.badgeBg;
+      roundRect(ctx, cx - 242, 1468, 484, 284, 18);
+      ctx.fill();
+      ctx.fillStyle = tpl.badgeText;
+      ctx.textAlign = "center";
+      ctx.font = '600 22px "Inter", sans-serif';
+      ctx.fillText("SERTIFIKATNI TEKSHIRISH", cx, 1498);
+      drawQrMatrix(ctx, verifyUrl, qrX, 1520, qrSize, "#0f172a", "#ffffff");
+      ctx.fillStyle = tpl.muted;
+      ctx.font = '400 18px "Inter", sans-serif';
+      ctx.fillText("QR kodni skanerlang", cx, 1718);
+    } else {
+      drawQrMatrix(ctx, verifyUrl, qrX, footerY - qrSize / 2, qrSize, "#0f172a", "#ffffff");
+    }
     ctx.fillStyle = tpl.muted;
-    ctx.textAlign = "left";
+    ctx.textAlign = isStory ? "center" : "left";
     ctx.font = `600 ${isStory ? 22 : 16}px "Inter", sans-serif`;
-    ctx.fillText(`ID: ${d.id}`, qrX, footerY + qrSize / 2 + 28);
+    if (!isStory) ctx.fillText(`ID: ${d.id}`, qrX, footerY + qrSize / 2 + 28);
     ctx.font = `400 ${isStory ? 18 : 13}px "Inter", sans-serif`;
-    ctx.fillText("QR orqali tekshiring", qrX, footerY + qrSize / 2 + 52);
+    if (!isStory) ctx.fillText("QR orqali tekshiring", qrX, footerY + qrSize / 2 + 52);
 
-    drawOfficialSeal(ctx, cx, footerY, isStory ? 95 : 64, tpl.accent);
+    drawOfficialSeal(ctx, cx, footerY, isStory ? 60 : 54, tpl.accent);
 
     // Admin Custom Handwritten Signature PNG (loaded from backend media proxy or config)
     const cfg = Store.getConfig();
@@ -330,33 +360,42 @@
       : (cfg.signatureFileId && api ? `${api}/api/media/${encodeURIComponent(cfg.signatureFileId)}` : "");
     const sigImg = await loadImage(sigSrc);
     const sigX = isStory ? W - 130 - 240 : W - 110 - 240;
+    const sigY = isStory ? footerY : footerY;
     if (sigImg) {
-      ctx.drawImage(sigImg, sigX, footerY - 65, 220, 75);
+      ctx.drawImage(sigImg, sigX, sigY - 65, 220, 75);
     } else {
       ctx.save();
       ctx.strokeStyle = tpl.accent;
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.moveTo(sigX + 10, footerY - 10);
-      ctx.bezierCurveTo(sigX + 60, footerY - 58, sigX + 95, footerY + 6, sigX + 140, footerY - 26);
-      ctx.bezierCurveTo(sigX + 170, footerY - 46, sigX + 185, footerY - 12, sigX + 215, footerY - 22);
+      ctx.moveTo(sigX + 10, sigY - 10);
+      ctx.bezierCurveTo(sigX + 60, sigY - 58, sigX + 95, sigY + 6, sigX + 140, sigY - 26);
+      ctx.bezierCurveTo(sigX + 170, sigY - 46, sigX + 185, sigY - 12, sigX + 215, sigY - 22);
       ctx.stroke();
       ctx.restore();
     }
     ctx.strokeStyle = tpl.muted;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(sigX, footerY + 12);
-    ctx.lineTo(sigX + 230, footerY + 12);
+    ctx.moveTo(sigX, sigY + 12);
+    ctx.lineTo(sigX + 230, sigY + 12);
     ctx.stroke();
 
     ctx.textAlign = "center";
     ctx.fillStyle = tpl.text;
     ctx.font = `600 ${isStory ? 22 : 16}px "Inter", sans-serif`;
-    ctx.fillText(cfg.signatureName || "ImtihonPro Direktori", sigX + 115, footerY + 38);
+    ctx.fillText(cfg.signatureName || "ImtihonPro Direktori", sigX + 115, sigY + 38);
     ctx.fillStyle = tpl.muted;
     ctx.font = `400 ${isStory ? 18 : 13}px "Inter", sans-serif`;
-    ctx.fillText("Sana: " + d.date, sigX + 115, footerY + 60);
+    ctx.fillText("Sana: " + d.date, sigX + 115, sigY + 60);
+
+    ctx.save();
+    ctx.globalAlpha = 0.16;
+    ctx.fillStyle = tpl.muted;
+    ctx.textAlign = "right";
+    ctx.font = `600 ${isStory ? 18 : 14}px "Inter", sans-serif`;
+    ctx.fillText("ImtihonProX", W - pad - 12, H - pad - 12);
+    ctx.restore();
 
     const isRevoked = d.revoked || (cfg.revokedCerts || []).includes(d.id);
     if (isRevoked) {
@@ -382,7 +421,99 @@
     Store.saveState();
   }
 
+  function renderCertificateActions(incoming) {
+    const d = ensureDraft(incoming);
+    const wrap = document.getElementById("cert-form-content");
+    if (!wrap) return;
+    if (!d) {
+      const rules = Store.getConfig().certificateRules || {};
+      wrap.innerHTML = `
+        <div class="card flex-col items-center gap-3 text-center">
+          <div style="font-size:40px;">🎓</div>
+          <h2 class="text-lg font-bold">Sertifikat uchun talablar</h2>
+          <p class="text-sm text-secondary">Kamida ${Math.max(20, Number(rules.minQuestions) || 20)} ta savol va ${Math.min(100, Math.max(60, Number(rules.minPercent) || 60))}% natija bilan testni yakunlang. Sertifikat faqat haqiqiy test natijangiz va profilingiz asosida yaratiladi.</p>
+          <button type="button" class="btn btn-primary btn-pill" data-nav="catalog">${App.escapeHtml(I18N.t("nav_subjects"))} →</button>
+        </div>`;
+      return;
+    }
+
+    d.photoDataUrl = "";
+    wrap.innerHTML = `
+      <div class="card flex-col gap-3">
+        <div class="cert-canvas-wrap"><canvas id="cert-canvas"></canvas></div>
+        <div class="flex flex-wrap gap-2 no-print">
+          <button id="btn-cert-download" type="button" class="btn btn-primary btn-pill">Yuklab olish (imtihonPROX)</button>
+          <button id="btn-cert-bot" type="button" class="btn btn-secondary btn-pill">Botdan olish</button>
+          <button id="btn-cert-story" type="button" class="btn btn-soft btn-pill">Instagram Story'ga qo'yish (+1000 XP)</button>
+        </div>
+      </div>`;
+
+    const canvas = document.getElementById("cert-canvas");
+    drawCertificate(canvas, d);
+    const safeSubject = String(d.subjectName || d.subjectId).normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+    const filename = `imtihonPROX_${safeSubject}_${d.date}.png`;
+
+    document.getElementById("btn-cert-download").addEventListener("click", () => {
+      const link = document.createElement("a");
+      link.download = filename;
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    });
+
+    document.getElementById("btn-cert-bot").addEventListener("click", () => {
+      const sent = Store.sendToTelegramBot({
+        type: "certificate",
+        id: d.id,
+        subject: d.subjectName,
+        percent: d.percent,
+        grade: d.grade
+      });
+      if (!sent) window.open(Store.getBotUrl(), "_blank", "noopener");
+    });
+
+    document.getElementById("btn-cert-story").addEventListener("click", async () => {
+      const storyCanvas = document.createElement("canvas");
+      await drawCertificate(storyCanvas, { ...d, layout: "story" });
+      const link = document.createElement("a");
+      link.download = filename.replace(/\.png$/, "_story.png");
+      link.href = storyCanvas.toDataURL("image/png");
+      link.click();
+
+      const storyUrl = window.prompt("Instagram Story havolasini kiriting (Story joylangandan keyin):");
+      if (!storyUrl) return;
+      let parsed;
+      try { parsed = new URL(storyUrl); } catch { return App.toast("Havola noto'g'ri."); }
+      if (parsed.protocol !== "https:" || !/(^|\.)instagram\.com$/i.test(parsed.hostname)) {
+        return App.toast("Instagram HTTPS havolasini kiriting.");
+      }
+
+      const payload = { type: "story_claim", certificateId: d.id, storyUrl: parsed.href };
+      const api = Store.getApiBase();
+      if (api) {
+        try {
+          const response = await fetch(`${api}/api/story-claim`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...Store.getAuthHeaders() },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) throw new Error(`Claim submission failed (${response.status})`);
+          App.toast("Havola tasdiqlash uchun yuborildi.");
+          return;
+        } catch (error) {
+          console.error("Instagram Story claim could not be submitted:", error);
+          App.toast("Yuborilmadi. Bot orqali qayta urinib ko'ring.");
+        }
+      }
+      if (!Store.sendToTelegramBot(payload)) App.toast("Telegram bot ichidan qayta yuboring.");
+    });
+  }
+
   function renderForm(incoming) {
+    return renderCertificateActions(incoming);
+  }
+
+  function renderLegacyForm(incoming) {
     const d = ensureDraft(incoming);
     const t = I18N.t;
     const wrap = document.getElementById("cert-form-content");
@@ -612,6 +743,14 @@
     }
 
     const isRevoked = found && (found.revoked || (cfg.revokedCerts || []).includes(found.id));
+    const standalone = new URLSearchParams(location.search).has("verify");
+    if (standalone) {
+      wrap.innerHTML = found
+        ? `<div class="cert-canvas-wrap"><canvas id="verify-canvas"></canvas></div>`
+        : `<p class="text-sm text-secondary text-center">Sertifikat topilmadi yoki tekshirish xizmati vaqtincha ishlamayapti.</p>`;
+      if (found) drawCertificate(document.getElementById("verify-canvas"), { ...found, revoked: isRevoked });
+      return;
+    }
 
     wrap.innerHTML = `
       <div class="card flex-col gap-3">
@@ -663,5 +802,5 @@
     }
   }
 
-  window.Cert = { renderForm, renderTemplates, renderVerify, drawCertificate, TEMPLATES };
+  window.Cert = { renderForm, renderTemplates, renderVerify, drawCertificate, TEMPLATES, SUBJECT_STYLES };
 })();
