@@ -9,10 +9,12 @@ module.exports = async function tests(req, res) {
     if (process.env.BOT_TOKEN && process.env.STORAGE_CHAT_ID) {
       const database = await readDatabase();
       const deleted = new Set(database.deletedQuestions || []);
+      const disabledSubjects = new Set(database.config && database.config.disabledSubjects || []);
       const base = Object.entries(bank.subjects).flatMap(([subjectId, items]) =>
         items.map((question) => ({ ...question, subjectId })));
       bank.subjects = {};
       base.filter((question) => !deleted.has(question.id))
+        .filter((question) => !disabledSubjects.has(question.subjectId))
         .map((question) => database.questionOverrides[question.id] || question)
         .filter((question) => question.status !== "draft")
         .forEach((question) => {
@@ -20,7 +22,7 @@ module.exports = async function tests(req, res) {
           bank.subjects[question.subjectId].push(question);
         });
       (Array.isArray(database.generatedQuestions) ? database.generatedQuestions : [])
-        .filter((question) => question.status !== "draft" && !deleted.has(question.id))
+        .filter((question) => question.status !== "draft" && !deleted.has(question.id) && !disabledSubjects.has(question.subjectId))
         .forEach((question) => {
           if (!bank.subjects[question.subjectId]) bank.subjects[question.subjectId] = [];
           bank.subjects[question.subjectId].push(question);

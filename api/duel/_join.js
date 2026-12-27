@@ -10,6 +10,9 @@ module.exports = async function joinDuel(req, res) {
   if (!/^\d{5}$/.test(code)) return sendJson(res, 400, { ok: false, error: "Xona kodi 5 ta raqamdan iborat bo'lishi kerak." });
   try {
     const database = await readDatabase();
+    if (database.users[identity.id] && database.users[identity.id].banned) {
+      return sendJson(res, 403, { ok: false, error: "Account is restricted" });
+    }
     const room = database.duels && database.duels[code];
     if (!room || room.expiresAt < Date.now()) return sendJson(res, 404, { ok: false, error: "Xona topilmadi yoki muddati tugadi." });
 

@@ -70,6 +70,7 @@ module.exports = async function syncUser(req, res) {
   try {
     const database = await readDatabase();
     const existing = database.users[databaseKey] || {};
+    if (existing.banned) return sendJson(res, 403, { ok: false, error: "Account is restricted" });
     const permanentReferrer = existing.referred_by || existing.invitedBy || "";
     const profile = { ...(existing.profile || {}), ...input.profile };
     const grade = Number(profile.grade);

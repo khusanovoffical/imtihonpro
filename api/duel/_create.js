@@ -15,6 +15,9 @@ module.exports = async function createDuel(req, res) {
   const body = getBody(req);
   try {
     const database = await readDatabase();
+    if (database.users[identity.id] && database.users[identity.id].banned) {
+      return sendJson(res, 403, { ok: false, error: "Account is restricted" });
+    }
     database.duels = database.duels || {};
     const now = Date.now();
     let databaseChanged = false;

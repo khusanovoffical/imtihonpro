@@ -6,7 +6,7 @@ const EMPTY_DB = {
   users: {}, config: {}, loginTokens: {}, adminLoginTokens: {}, aiKeys: {},
   questionOverrides: {}, deletedQuestions: [], backups: [], reports: [],
   antiCheatEvents: [], duels: {}, adminIds: [], xpLogs: [], events: [],
-  adViews: {}, broadcasts: []
+  adViews: {}, broadcasts: [], groupGames: {}, dailyChallenges: {}, stories: []
 };
 const BOT_TOKEN = process.env.BOT_TOKEN || "";
 const STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || "";
@@ -187,7 +187,10 @@ async function readDatabase() {
     xpLogs: saved.xpLogs || [],
     events: saved.events || [],
     adViews: saved.adViews || {},
-    broadcasts: saved.broadcasts || []
+    broadcasts: saved.broadcasts || [],
+    groupGames: saved.groupGames || {},
+    dailyChallenges: saved.dailyChallenges || {},
+    stories: saved.stories || []
   };
 }
 

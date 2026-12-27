@@ -2,6 +2,7 @@ const crypto = require("crypto");
 const { sendJson, getBody, isAdminId, hashOneTimeCode, telegram, readDatabase, writeDatabase, webAppBaseUrl } = require("./_lib");
 const { createBackup } = require("./_backup");
 const { processQueue: processBroadcastQueue } = require("./_broadcast");
+const botFeatures = require("./_bot-features");
 
 function appUrl(pathname = "") {
   const path = String(pathname).replace(/^\/+/, "");
@@ -37,6 +38,11 @@ async function sendText(chatId, text, replyMarkup) {
       reply_markup: replyMarkup
     })
   });
+}
+
+function acknowledgeWebhook(res, value = { ok: true }) {
+  if (res.writableEnded) return;
+  return sendJson(res, 200, value);
 }
 
 async function sendLoginOptions(chatId, user) {
@@ -97,14 +103,16 @@ module.exports = async function telegramWebhook(req, res) {
   if (!secret || req.headers["x-telegram-bot-api-secret-token"] !== secret) return sendJson(res, 403, { ok: false });
 
   const update = getBody(req);
+  acknowledgeWebhook(res);
   try {
     if (update.callback_query) {
+      if (await botFeatures.handleCallback(update.callback_query)) return acknowledgeWebhook(res);
       await handleCallback(update.callback_query);
-      return sendJson(res, 200, { ok: true });
+      return acknowledgeWebhook(res);
     }
 
     const message = update.message;
-    if (!message || !message.from || !message.chat) return sendJson(res, 200, { ok: true });
+    if (!message || !message.from || !message.chat) return acknowledgeWebhook(res);
     const text = String(message.text || "").trim();
     const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
     const args = text.split(/\s+/).slice(1);
@@ -115,11 +123,20 @@ module.exports = async function telegramWebhook(req, res) {
       username: message.from.username || ""
     };
 
-    if (message.photo || message.video) {
+    if (message.new_chat_members || message.chat.type !== "private" &&
+        ["/startgame", "/groupsettings", "/start"].includes(command)) {
+      await botFeatures.handleWebhookMessage(message, command, args, user);
+      return acknowledgeWebhook(res);
+    } else if (message.chat.type === "private" &&
+        ["/start", "/login", "/profile", "/stats", "/top", "/certs", "/ref", "/duel", "/daily", "/settings", "/help", "/feedback", "/story", "/admin"].includes(command)) {
+      await botFeatures.handleWebhookMessage(message, command, args, user);
+      return acknowledgeWebhook(res);
+    } else if (message.photo || message.video) {
+      if (message.chat.type !== "private") return acknowledgeWebhook(res);
       const database = await readDatabase();
       if (!isAdminId(user.id, database.adminIds)) {
         await sendText(message.chat.id, "⛔ Media file_id faqat administratorlarga ko'rsatiladi.");
-        return sendJson(res, 200, { ok: true });
+        return acknowledgeWebhook(res);
       }
       const fileId = message.photo
         ? message.photo[message.photo.length - 1].file_id
@@ -134,7 +151,7 @@ module.exports = async function telegramWebhook(req, res) {
         if (!/copy[_ ]text|BUTTON_TYPE_INVALID|button type/i.test(error.message)) throw error;
         await sendText(message.chat.id, text);
       }
-      return sendJson(res, 200, { ok: true });
+      return acknowledgeWebhook(res);
     } else if (command === "/start" && (args[0] === "login" || args[0] && args[0].startsWith("auth_"))) {
       await sendLoginOptions(message.chat.id, user);
     } else if (command === "/start") {
@@ -155,7 +172,7 @@ module.exports = async function telegramWebhook(req, res) {
       if (!isAdminId(user.id, database.adminIds)) {
         await sendText(message.chat.id,
           "⛔ <b>Kirish mumkin emas</b>\n\nAdmin paneli faqat tasdiqlangan administratorlar uchun.");
-        return sendJson(res, 200, { ok: true });
+        return acknowledgeWebhook(res);
       }
       database.adminLoginTokens = database.adminLoginTokens || {};
       const now = Date.now();
@@ -175,11 +192,11 @@ module.exports = async function telegramWebhook(req, res) {
             url: `${appUrl("admin.html")}?admin_token=${encodeURIComponent(code)}`
           }]]
         });
-    } else if (command === "/broadcast") {
+    } else if (command === "/broadcast" && message.chat.type === "private") {
       const database = await readDatabase();
       if (!isAdminId(user.id, database.adminIds)) {
         await sendText(message.chat.id, "⛔ Bu buyruq faqat administratorlar uchun.");
-        return sendJson(res, 200, { ok: true });
+        return acknowledgeWebhook(res);
       }
       const [title = "", body = "", buttonText = "", redirectUrl = "", channelPostUrl = "", mediaFileId = "", mediaType = "photo"] =
         text.replace(/^\/broadcast(?:@\w+)?/i, "").trim().split("|").map((part) => part.trim());
@@ -191,7 +208,7 @@ module.exports = async function telegramWebhook(req, res) {
           redirectUrl.length > 2048 || channelPostUrl.length > 2048 || mediaFileId.length > 512) {
         await sendText(message.chat.id,
           "⚠️ Buyruq formati:\n<code>/broadcast sarlavha | matn | tugma | https://redirect | https://t.me/kanal/123 | file_id | photo</code>");
-        return sendJson(res, 200, { ok: true });
+        return acknowledgeWebhook(res);
       }
       const recipients = Object.keys(database.users || {});
       database.broadcasts = Array.isArray(database.broadcasts) ? database.broadcasts : [];
@@ -216,13 +233,27 @@ module.exports = async function telegramWebhook(req, res) {
         "2️⃣ <code>/start login</code> — brauzer uchun 10 daqiqalik bir martalik kod\n" +
         "3️⃣ <code>/admin</code> — administratorlar uchun boshqaruv paneli\n\n" +
         "<i>Hisob Telegram ID raqamingizga bog'langan.</i>");
-    } else if (command === "/backup" && isAdminId(user.id)) {
+    } else if (command === "/backup" && message.chat.type === "private") {
+      const database = await readDatabase();
+      if (!isAdminId(user.id, database.adminIds)) {
+        await sendText(message.chat.id, "⛔ Bu buyruq faqat administratorlar uchun.");
+        return acknowledgeWebhook(res);
+      }
       const backup = await createBackup();
       await sendText(message.chat.id, `💾 <b>Zaxira nusxa saqlandi</b>\n\n<code>${escapeHtml(backup.createdAt)}</code>`);
     }
-    return sendJson(res, 200, { ok: true });
+    return acknowledgeWebhook(res);
   } catch (error) {
     console.error("Telegram webhook failed:", error.message);
-    return sendJson(res, 200, { ok: false });
+    const failedChatId = update.message && update.message.chat && update.message.chat.id ||
+      update.callback_query && update.callback_query.message && update.callback_query.message.chat.id;
+    if (failedChatId) {
+      try {
+        await sendText(failedChatId, "⚠️ Buyruqni bajarishda xatolik yuz berdi. Birozdan so'ng qayta urinib ko'ring.");
+      } catch (notificationError) {
+        console.error("Could not notify Telegram chat about webhook failure:", notificationError.message);
+      }
+    }
+    return acknowledgeWebhook(res, { ok: false });
   }
 };
