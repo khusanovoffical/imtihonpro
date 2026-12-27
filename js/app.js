@@ -180,54 +180,54 @@
         cta.classList.add("hidden");
       }
 
-      function renderLandingAd() {
-        const slot = document.getElementById("landing-ad");
-        document.querySelectorAll(".landing-languages .js-gate-lang").forEach((button) => {
-          button.classList.toggle("active", button.getAttribute("data-lang") === I18N.getLang());
-        });
-        const ad = Store.getConfig().ad;
-        if (!slot) return;
-        slot.replaceChildren();
-        slot.className = "landing-ad hidden";
-        slot.removeAttribute("aria-hidden");
-
-        if (!ad || !ad.active || !["image", "video"].includes(ad.type)) return;
-        const mediaUrl = Store.safeUrl(ad.mediaUrl);
-        if (!mediaUrl) return;
-
-        const media = document.createElement(ad.type === "video" ? "video" : "img");
-        media.src = mediaUrl;
-        if (ad.type === "video") {
-          media.autoplay = true;
-          media.muted = true;
-          media.loop = true;
-          media.playsInline = true;
-          media.controls = true;
-        } else {
-          media.alt = "";
-        }
-
-        const targetUrl = Store.safeUrl(ad.url);
-        if (targetUrl) {
-          const link = document.createElement("a");
-          link.className = "landing-ad-link";
-          link.href = targetUrl;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          link.appendChild(media);
-          slot.appendChild(link);
-        } else {
-          slot.appendChild(media);
-        }
-        slot.classList.add(ad.aspectRatio === "9:16" ? "ratio-tall" : "ratio-wide");
-        slot.classList.remove("hidden");
-      }
-
       banner.setAttribute("data-banner-id", activeBanner.id || "default");
       banner.classList.remove("hidden");
     } else {
       banner.classList.add("hidden");
     }
+  }
+
+  function renderLandingAd() {
+    const slot = document.getElementById("landing-ad");
+    document.querySelectorAll(".landing-languages .js-gate-lang").forEach((button) => {
+      button.classList.toggle("active", button.getAttribute("data-lang") === I18N.getLang());
+    });
+    const ad = Store.getConfig().ad;
+    if (!slot) return;
+    slot.replaceChildren();
+    slot.className = "landing-ad hidden";
+    slot.removeAttribute("aria-hidden");
+
+    if (!ad || !ad.active || !["image", "video"].includes(ad.type)) return;
+    const mediaUrl = Store.safeUrl(ad.mediaUrl);
+    if (!mediaUrl) return;
+
+    const media = document.createElement(ad.type === "video" ? "video" : "img");
+    media.src = mediaUrl;
+    if (ad.type === "video") {
+      media.autoplay = true;
+      media.muted = true;
+      media.loop = true;
+      media.playsInline = true;
+      media.controls = true;
+    } else {
+      media.alt = "";
+    }
+
+    const targetUrl = Store.safeUrl(ad.url);
+    if (targetUrl) {
+      const link = document.createElement("a");
+      link.className = "landing-ad-link";
+      link.href = targetUrl;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.appendChild(media);
+      slot.appendChild(link);
+    } else {
+      slot.appendChild(media);
+    }
+    slot.classList.add(ad.aspectRatio === "9:16" ? "ratio-tall" : "ratio-wide");
+    slot.classList.remove("hidden");
   }
 
   function renderHeader() {
@@ -277,8 +277,9 @@
     chipsWrap.innerHTML = Store.SUBJECTS.map((s) => {
       const isSelected = state.selectedSubject === s.id;
       const prog = Number((state.subjectProgress && state.subjectProgress[s.id]) || 0);
+      const icon = Store.getSubjectIcon(s.id, s.code);
       return `<button type="button" class="subject-chip ${isSelected ? "active" : ""}" data-open-subject="${s.id}">
-        <span>${s.code}</span>
+        <span>${icon.src ? `<img class="subject-icon-image" src="${escapeHtml(icon.src)}" alt="" />` : escapeHtml(icon.text)}</span>
         <span>${escapeHtml(t(s.key))}</span>
         <span style="opacity:0.75;font-size:11px;">${prog}%</span>
       </button>`;
@@ -353,10 +354,11 @@
     grid.innerHTML = filtered.map((s) => {
       const count = window.Quiz ? window.Quiz.getQuestionCount(s.id) : 0;
       const prog = Number((state.subjectProgress && state.subjectProgress[s.id]) || 0);
+      const icon = Store.getSubjectIcon(s.id, s.code);
       return `
         <button type="button" class="subject-card" data-open-subject="${s.id}">
           <div class="icon-box ${colorMap[s.color] || "icon-box-primary"}" style="font-weight:700;font-size:15px;">
-            ${escapeHtml((Store.getConfig().subjectIcons || {})[s.id] || s.code)}
+            ${icon.src ? `<img class="subject-icon-image" src="${escapeHtml(icon.src)}" alt="" />` : escapeHtml(icon.text)}
           </div>
           <div class="subject-card-body">
             <div class="flex items-center justify-between gap-2">
@@ -479,6 +481,20 @@
   }
 
   function bindEvents() {
+    document.addEventListener("submit", async (event) => {
+      const form = event.target.closest("[data-auth-code-form]");
+      if (!form) return;
+      event.preventDefault();
+      const input = form.querySelector("input");
+      const error = form.querySelector(".login-code-error");
+      const result = await loginWithCode(input.value);
+      if (error) {
+        error.textContent = result.ok ? "" : result.error;
+        error.classList.toggle("hidden", result.ok);
+      }
+      if (result.ok) input.value = "";
+    });
+
     document.addEventListener("click", (e) => {
       if (e.target.closest(".js-theme-toggle")) {
         toggleTheme();
@@ -741,6 +757,16 @@
     };
   }
 
+  async function loginWithCode(code) {
+    const result = await Store.exchangeLoginCode(code);
+    if (!result.ok) return result;
+    applyTheme(Store.getState().theme);
+    I18N.setLang(Store.getState().profile.language || I18N.getLang());
+    await Store.loadLeaderboard();
+    navigate(Store.getState().onboarded ? "dashboard" : "onboarding", { replace: true });
+    return result;
+  }
+
   async function init() {
     I18N.setLang(I18N.getLang());
     applyTheme(localStorage.getItem("ip_theme") || "light");
@@ -814,7 +840,7 @@
     }
   }
 
-  window.App = { navigate, goBack, toast, renderHeader, renderBannerAndMaintenance, escapeHtml };
+  window.App = { navigate, goBack, toast, renderHeader, renderBannerAndMaintenance, escapeHtml, loginWithCode };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", init);
   } else {

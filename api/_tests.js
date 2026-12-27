@@ -8,13 +8,25 @@ module.exports = async function tests(req, res) {
     const bank = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "tests.json"), "utf8"));
     if (process.env.BOT_TOKEN && process.env.STORAGE_CHAT_ID) {
       const database = await readDatabase();
-      const generated = Array.isArray(database.generatedQuestions) ? database.generatedQuestions : [];
-      generated.forEach((question) => {
-        if (!bank.subjects[question.subjectId]) bank.subjects[question.subjectId] = [];
-        bank.subjects[question.subjectId].push(question);
-      });
+      const deleted = new Set(database.deletedQuestions || []);
+      const base = Object.entries(bank.subjects).flatMap(([subjectId, items]) =>
+        items.map((question) => ({ ...question, subjectId })));
+      bank.subjects = {};
+      base.filter((question) => !deleted.has(question.id))
+        .map((question) => database.questionOverrides[question.id] || question)
+        .filter((question) => question.status !== "draft")
+        .forEach((question) => {
+          if (!bank.subjects[question.subjectId]) bank.subjects[question.subjectId] = [];
+          bank.subjects[question.subjectId].push(question);
+        });
+      (Array.isArray(database.generatedQuestions) ? database.generatedQuestions : [])
+        .filter((question) => question.status !== "draft" && !deleted.has(question.id))
+        .forEach((question) => {
+          if (!bank.subjects[question.subjectId]) bank.subjects[question.subjectId] = [];
+          bank.subjects[question.subjectId].push(question);
+        });
     }
-    res.setHeader("Cache-Control", "public, max-age=60");
+    res.setHeader("Cache-Control", "no-store");
     return sendJson(res, 200, bank);
   } catch (error) {
     console.error("Could not read test bank:", error.message);

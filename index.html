@@ -56,8 +56,30 @@
           <h1 data-i18n="landing_title">Bilimingizni sinang. Yutuqlaringizni namoyish eting.</h1>
           <p data-i18n="landing_desc">9 ta fan bo'yicha testlar, shaxsiy natijalar va ulashish mumkin bo'lgan sertifikatlar.</p>
           <a id="landing-login" class="btn btn-primary btn-pill btn-lg" href="https://t.me/imtihonproXbot?start=login" target="_blank" rel="noopener noreferrer" data-i18n="landing_login">Kirish / Ro'yxatdan o'tish</a>
+          <form class="login-code-form" data-auth-code-form>
+            <label for="landing-auth-code">Botdan olingan 5 xonali kod</label>
+            <div class="login-code-controls">
+              <input id="landing-auth-code" class="input" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="one-time-code" placeholder="12345" aria-label="5 xonali kirish kodi" />
+              <button class="btn btn-secondary btn-pill" type="submit">Kodni tasdiqlash</button>
+            </div>
+            <span class="login-code-error text-xs text-danger hidden" aria-live="polite"></span>
+          </form>
+        </section>
+        <section class="landing-proof" aria-label="ImtihonPro imkoniyatlari">
+          <div><strong>9</strong><span>fan</span></div>
+          <div><strong>5–11</strong><span>sinf</span></div>
+          <div><strong>100%</strong><span>bepul</span></div>
         </section>
         <div id="landing-ad" class="landing-ad hidden" aria-hidden="true"></div>
+        <section class="landing-section landing-how">
+          <p class="landing-eyebrow">Oddiy boshlang</p>
+          <h2>O'rganing, natijani kuzating, yutuqqa erishing</h2>
+          <div class="landing-steps">
+            <article><span>01</span><h3>Hisobingizni bog'lang</h3><p>Telegram hisobingizga tegishli bir martalik kod bilan kiring.</p></article>
+            <article><span>02</span><h3>Fan va sinfni tanlang</h3><p>O'zingizga mos savollarni vaqtli yoki mashq rejimida yeching.</p></article>
+            <article><span>03</span><h3>O'sishingizni ko'ring</h3><p>Haqiqiy natijalar, XP va kunlik faolligingiz profilga saqlanadi.</p></article>
+          </div>
+        </section>
         <section class="landing-section">
           <h2 data-i18n="landing_subjects">9 ta fan</h2>
           <div class="landing-subjects">
@@ -115,9 +137,17 @@
             </a>
 
             <div class="card-sm text-xs text-secondary flex-col gap-2" style="text-align:left;">
-              <div data-i18n="tg_gate_step1">1. Yuqoridagi tugmani bosing va botda «Start» bosing</div>
-              <div data-i18n="tg_gate_step2">2. «ImtihonPro ni ochish» tugmasi orqali bir bosishda kiring</div>
+              <div data-i18n="tg_gate_step1">Bot sizga 10 daqiqa amal qiladigan kod yuboradi.</div>
+              <div data-i18n="tg_gate_step2">Kod orqali istalgan telefon yoki brauzerdan kiring.</div>
             </div>
+            <form class="login-code-form" data-auth-code-form>
+              <label for="gate-auth-code">5 xonali kirish kodi</label>
+              <div class="login-code-controls">
+                <input id="gate-auth-code" class="input" type="text" inputmode="numeric" pattern="[0-9]{5}" maxlength="5" autocomplete="one-time-code" placeholder="12345" aria-label="5 xonali kirish kodi" />
+                <button class="btn btn-secondary btn-pill" type="submit">Tasdiqlash</button>
+              </div>
+              <span class="login-code-error text-xs text-danger hidden" aria-live="polite"></span>
+            </form>
           </div>
         </main>
 

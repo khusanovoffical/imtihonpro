@@ -32,6 +32,16 @@ module.exports = async function adminUi(req, res) {
     .tg-preview-btn { background:var(--primary); color:#fff; border-radius:10px; text-align:center; padding:8px 12px; font-weight:600; font-size:13px; }
     @media(min-width:1024px) { .admin-2col { display:grid; grid-template-columns:1.2fr 1fr; gap:18px; align-items:start; } .admin-mobile-tabs { display:none; } }
     .admin-mobile-tabs { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; }
+    @media(max-width:480px) {
+      .admin-topbar-row { flex-wrap:wrap; row-gap:6px; }
+      .admin-topbar-row .topbar-left { flex:1 1 100%; gap:8px; }
+      .admin-topbar-row .topbar-left .back-btn { padding:7px 10px; }
+      .admin-topbar-row .topbar-left .back-btn span { display:none; }
+      .admin-topbar-row #admin-page-title { min-width:0; font-size:17px; line-height:1.25; overflow-wrap:anywhere; }
+      .admin-topbar-row .topbar-right { width:100%; justify-content:flex-end; }
+      #admin-content .stats-grid-2 { grid-template-columns:minmax(0,1fr); }
+      #admin-content .field { min-width:0; }
+    }
   </style>
 </head>
 <body>
@@ -53,12 +63,12 @@ module.exports = async function adminUi(req, res) {
     </aside>
     <div class="content-wrap" style="padding-bottom:32px;">
       <header class="topbar">
-        <div class="topbar-row">
+        <div class="topbar-row admin-topbar-row">
           <div class="topbar-left"><a href="index.html" class="back-btn">← <span>Orqaga</span></a><h1 id="admin-page-title" class="text-lg font-bold">Boshqaruv paneli</h1></div>
           <div class="topbar-right"><span class="pill pill-success">● Telegram Bot Sync</span><button id="admin-theme-toggle" type="button" class="icon-btn" aria-label="Toggle theme">🌙</button></div>
         </div>
         <div class="admin-mobile-tabs">
-          <button type="button" class="tab-btn active" data-admin-tab="overview">Overview</button><button type="button" class="tab-btn" data-admin-tab="ai">AI Test</button><button type="button" class="tab-btn" data-admin-tab="tests">Testlar</button><button type="button" class="tab-btn" data-admin-tab="ads">Reklama</button><button type="button" class="tab-btn" data-admin-tab="certs">Sertifikat</button><button type="button" class="tab-btn" data-admin-tab="users">Anti-Cheat</button><button type="button" class="tab-btn" data-admin-tab="settings">Sozlamalar</button>
+          <button type="button" class="tab-btn active" data-admin-tab="overview">Umumiy</button><button type="button" class="tab-btn" data-admin-tab="ai">AI</button><button type="button" class="tab-btn" data-admin-tab="tests">Testlar</button><button type="button" class="tab-btn" data-admin-tab="ads">E'lonlar</button><button type="button" class="tab-btn" data-admin-tab="certs">Sertifikat</button><button type="button" class="tab-btn" data-admin-tab="users">Foydalanuvchi</button><button type="button" class="tab-btn" data-admin-tab="settings">Sozlamalar</button>
         </div>
       </header>
       <main class="page-body" id="admin-content"></main>

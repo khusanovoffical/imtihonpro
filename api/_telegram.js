@@ -1,5 +1,5 @@
 const crypto = require("crypto");
-const { sendJson, getBody, isAdminId, signToken, telegram, readDatabase, writeDatabase, webAppBaseUrl } = require("./_lib");
+const { sendJson, getBody, isAdminId, hashOneTimeCode, telegram, readDatabase, writeDatabase, webAppBaseUrl } = require("./_lib");
 const { createBackup } = require("./_backup");
 
 function appUrl(pathname = "") {
@@ -39,20 +39,26 @@ async function sendText(chatId, text, replyMarkup) {
 }
 
 async function sendLoginOptions(chatId, user) {
-  const loginToken = crypto.randomBytes(24).toString("base64url");
   const database = await readDatabase();
-  database.loginTokens[loginToken] = { user, expiresAt: Date.now() + 5 * 60 * 1000 };
+  database.loginTokens = database.loginTokens || {};
+  const now = Date.now();
   for (const [key, value] of Object.entries(database.loginTokens)) {
-    if (!value || value.expiresAt < Date.now()) delete database.loginTokens[key];
+    if (!value || value.expiresAt < now) delete database.loginTokens[key];
   }
+  let loginCode;
+  do {
+    loginCode = String(crypto.randomInt(10000, 100000));
+  } while (database.loginTokens[hashOneTimeCode(loginCode)]);
+  database.loginTokens[hashOneTimeCode(loginCode)] = { user, expiresAt: now + 10 * 60 * 1000 };
   await writeDatabase(database);
   await sendText(chatId,
     "🔐 <b>ImtihonPro hisobingizga kirish</b>\n\n" +
-    "Bu havola <b>5 daqiqa</b> amal qiladi. Tugmani bossangiz, brauzerda aynan shu Telegram hisobiga bog'langan doimiy profilingiz ochiladi.\n" +
-    "<i>Hisobingiz, XP va natijalaringiz saqlanib qoladi.</i>",
+    `Sizning bir martalik kodingiz: <code>${loginCode}</code>\n` +
+    "Kod <b>10 daqiqa</b> amal qiladi. Uni istalgan telefon yoki brauzerda kiriting.\n" +
+    "<i>Kod aynan shu Telegram hisobiga tegishli. Profilingiz va natijalaringiz saqlanadi.</i>",
     {
       inline_keyboard: [
-        [{ text: "🌐 Brauzer orqali kirish (5 daq)", url: `${appUrl()}?auth=${encodeURIComponent(loginToken)}` }],
+        [{ text: "🌐 Brauzerda kod bilan kirish", url: `${appUrl()}?auth_code=${loginCode}` }],
         [{ text: "📱 Telegram Mini App", web_app: { url: appUrl() } }]
       ]
     });
@@ -117,15 +123,23 @@ module.exports = async function telegramWebhook(req, res) {
           ]
         });
     } else if (command === "/admin" && isAdminId(user.id)) {
-      const token = signToken({ id: String(user.id), admin: true, exp: Math.floor(Date.now() / 1000) + 3600 });
+      const database = await readDatabase();
+      database.adminLoginTokens = database.adminLoginTokens || {};
+      const now = Date.now();
+      for (const [key, value] of Object.entries(database.adminLoginTokens)) {
+        if (!value || value.expiresAt < now) delete database.adminLoginTokens[key];
+      }
+      const code = crypto.randomBytes(24).toString("base64url");
+      database.adminLoginTokens[hashOneTimeCode(code)] = { id: String(user.id), expiresAt: now + 5 * 60 * 1000 };
+      await writeDatabase(database);
       await sendText(message.chat.id,
         "🛡️ <b>ImtihonPro Admin Dashboard</b>\n\n" +
-        "✅ Administrator hisobingiz tasdiqlandi.\n" +
-        "<i>Boshqaruv panelini ochish uchun quyidagi tugmani bosing.</i>",
+        "✅ Admin uchun bir martalik, 5 daqiqalik havola yaratildi.\n" +
+        "<i>Havola faqat bir marta ishlaydi va admin hisobi bilan tasdiqlanadi.</i>",
         {
           inline_keyboard: [[{
             text: "🛡️ Admin Panelni ochish",
-            web_app: { url: `${appUrl("admin.html")}?admin_token=${encodeURIComponent(token)}` }
+            url: `${appUrl("admin.html")}?admin_token=${encodeURIComponent(code)}`
           }]]
         });
     } else if (command === "/admin") {
@@ -135,7 +149,7 @@ module.exports = async function telegramWebhook(req, res) {
       await sendText(message.chat.id,
         "ℹ️ <b>ImtihonPro yordam</b>\n\n" +
         "1️⃣ <code>/start</code> — ilovani ochish va holatingizni ko'rish\n" +
-        "2️⃣ <code>/start login</code> — brauzer orqali 5 daqiqalik xavfsiz kirish\n" +
+        "2️⃣ <code>/start login</code> — brauzer uchun 10 daqiqalik bir martalik kod\n" +
         "3️⃣ <code>/admin</code> — administratorlar uchun boshqaruv paneli\n\n" +
         "<i>Hisob Telegram ID raqamingizga bog'langan.</i>");
     } else if (command === "/backup" && isAdminId(user.id)) {

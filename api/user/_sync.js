@@ -20,7 +20,16 @@ function mergeStats(previous = {}, incoming = {}) {
       stats[key] = Math.max(Number.isFinite(oldValue) ? oldValue : 0, Number.isFinite(newValue) ? newValue : 0);
     }
   }
-  if (Number(previous.streak) > 0 && Number(incoming.streak) === 0) stats.streak = previous.streak;
+  const previousDate = String(previous.lastActiveDate || "");
+  const incomingDate = String(incoming.lastActiveDate || "");
+  const latest = previousDate > incomingDate ? previous : incoming;
+  stats.lastActiveDate = latest.lastActiveDate || null;
+  stats.streak = Number(latest.streak) || 0;
+  stats.dailySolved = Number(latest.dailySolved) || 0;
+  if (previousDate && previousDate === incomingDate) {
+    stats.streak = Math.max(Number(previous.streak) || 0, Number(incoming.streak) || 0);
+    stats.dailySolved = Math.max(Number(previous.dailySolved) || 0, Number(incoming.dailySolved) || 0);
+  }
   return stats;
 }
 
@@ -51,27 +60,50 @@ module.exports = async function syncUser(req, res) {
     if (!["uz", "ru", "en"].includes(language)) {
       return sendJson(res, 400, { ok: false, error: "Invalid profile language" });
     }
-    const incomingCompletedTests = Number(input.completedTests);
-    const existingCompletedTests = Number(existing.completedTests);
+    const quizHistory = mergeRecords(existing.quizHistory, input.quizHistory).slice(-1000);
+    const historyTotals = quizHistory.reduce((totals, result) => ({
+      xp: totals.xp + (Number(result.xpEarned) || 0),
+      correct: totals.correct + (Number(result.correct) || 0),
+      answered: totals.answered + (Number(result.answered) || 0)
+    }), { xp: 0, correct: 0, answered: 0 });
+    const stats = mergeStats(existing.stats, input.stats);
+    stats.xp = Math.max(stats.xp || 0, historyTotals.xp);
+    stats.totalCorrect = Math.max(stats.totalCorrect || 0, historyTotals.correct);
+    stats.totalAnswered = Math.max(stats.totalAnswered || 0, historyTotals.answered);
+    stats.completedTests = Math.max(
+      stats.completedTests || 0,
+      Number(existing.completedTests) || 0,
+      Number(input.completedTests) || 0,
+      quizHistory.length
+    );
+    const completedResultIds = mergeRecords(existing.completedResultIds, input.completedResultIds).map(String);
+    const completedResultOffset = Math.max(Number(existing.completedResultOffset) || 0, Number(input.completedResultOffset) || 0);
+    stats.completedTests = Math.max(stats.completedTests, completedResultOffset + completedResultIds.length);
+    stats.testsSolved = stats.completedTests;
+    const storedResultIds = completedResultIds.slice(-1000);
+    const storedResultOffset = Math.max(completedResultOffset, stats.completedTests - storedResultIds.length);
+    const subjectProgress = { ...(existing.subjectProgress || {}) };
+    Object.entries(input.subjectProgress || {}).forEach(([subjectId, value]) => {
+      subjectProgress[subjectId] = Math.max(Number(subjectProgress[subjectId]) || 0, Number(value) || 0);
+    });
     database.users[databaseKey] = {
       ...existing,
       ...input,
       telegram_id: telegramId,
       onboarded: Boolean(input.onboarded || existing.onboarded),
       profile: { ...profile, id: databaseKey, telegram_id: telegramId, grade, photoDataUrl: "" },
-      stats: mergeStats(existing.stats, input.stats),
-      completedTests: Number.isFinite(incomingCompletedTests) || Number.isFinite(existingCompletedTests)
-        ? Math.max(Number.isFinite(incomingCompletedTests) ? incomingCompletedTests : 0,
-          Number.isFinite(existingCompletedTests) ? existingCompletedTests : 0)
-        : existing.completedTests,
+      stats,
+      completedTests: stats.completedTests,
       settings: { ...(existing.settings || {}), ...(input.settings || {}) },
       badges: mergeRecords(existing.badges, input.badges),
       recentActivity: mergeRecords(existing.recentActivity, input.recentActivity),
       certificates: mergeRecords(existing.certificates, input.certificates),
       invitedFriends: mergeRecords(existing.invitedFriends, input.invitedFriends),
-      quizHistory: mergeRecords(existing.quizHistory, input.quizHistory),
+      quizHistory,
+      completedResultIds: storedResultIds,
+      completedResultOffset: storedResultOffset,
       usedPromos: mergeRecords(existing.usedPromos, input.usedPromos),
-      subjectProgress: { ...(existing.subjectProgress || {}), ...(input.subjectProgress || {}) },
+      subjectProgress,
       schemaVersion: 3,
       updatedAt: new Date().toISOString()
     };

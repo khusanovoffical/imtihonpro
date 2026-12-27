@@ -16,12 +16,10 @@
   <script>
     (async function () {
       const pageUrl = new URL(window.location.href);
-      const botToken = pageUrl.searchParams.get("admin_token") || "";
-      const saved = botToken || sessionStorage.getItem("ip_admin_token");
-      if (botToken) {
+      const adminCode = pageUrl.searchParams.get("admin_token") || "";
+      if (adminCode) {
         pageUrl.searchParams.delete("admin_token");
         history.replaceState(null, "", pageUrl.pathname + pageUrl.search + pageUrl.hash);
-        sessionStorage.setItem("ip_admin_token", botToken);
       }
       try {
         const configResponse = await fetch("./data/config.json", { cache: "no-store" });
@@ -43,17 +41,22 @@
           return apiFetch(input, options);
         };
         const initData = window.Telegram?.WebApp?.initData || "";
-        let token = saved || "";
-        const authorize = async () => {
+        let token = sessionStorage.getItem("ip_admin_token") || "";
+        const authorize = async (code = "") => {
           const auth = await fetch(new URL("/api/admin-auth", apiBase), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ initData })
+            body: JSON.stringify(code ? { code } : { initData })
           });
           if (!auth.ok) return "";
           const result = await auth.json();
           return result.token || "";
         };
+        if (adminCode) {
+          token = await authorize(adminCode);
+          if (!token) return;
+          sessionStorage.setItem("ip_admin_token", token);
+        }
         if (!token && initData) {
           token = await authorize();
           if (!token) return;

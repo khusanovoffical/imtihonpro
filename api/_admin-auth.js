@@ -1,8 +1,26 @@
-const { sendJson, getBody, verifyTelegramInitData, isAdminId, signToken, authenticateRequest } = require("./_lib");
+const { sendJson, getBody, verifyTelegramInitData, isAdminId, signToken, hashOneTimeCode, authenticateRequest, readDatabase, writeDatabase } = require("./_lib");
 
 module.exports = async function adminAuth(req, res) {
   if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
-  const user = verifyTelegramInitData(getBody(req).initData);
+  const body = getBody(req);
+  const code = String(body.code || "");
+  if (code) {
+    try {
+      const database = await readDatabase();
+      const login = database.adminLoginTokens && database.adminLoginTokens[hashOneTimeCode(code)];
+      if (!login || login.expiresAt < Date.now() || !isAdminId(login.id)) {
+        return sendJson(res, 403, { ok: false, error: "Admin link is invalid or expired" });
+      }
+      const token = signToken({ id: String(login.id), admin: true, exp: Math.floor(Date.now() / 1000) + 3600 });
+      delete database.adminLoginTokens[hashOneTimeCode(code)];
+      await writeDatabase(database);
+      return sendJson(res, 200, { ok: true, token });
+    } catch (error) {
+      console.error("One-time admin login failed:", error.message);
+      return sendJson(res, 503, { ok: false, error: "Admin login service unavailable" });
+    }
+  }
+  const user = verifyTelegramInitData(body.initData);
   const session = authenticateRequest(req);
   const id = user && user.id || (session && session.admin && session.id);
   if (!id || !isAdminId(id)) return sendJson(res, 403, { ok: false });

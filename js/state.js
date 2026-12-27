@@ -92,6 +92,8 @@
       },
       usedPromos: [],
       certificates: [],
+      completedResultIds: [],
+      completedResultOffset: 0,
       invitedFriends: [],
       quizHistory: [],
       activeQuiz: null,
@@ -242,12 +244,23 @@
     return "";
   }
 
+  function getSubjectIcon(subjectId, fallback) {
+    const value = String((remoteConfig.subjectIcons || {})[subjectId] || fallback || "").trim();
+    const url = safeUrl(value);
+    if (url) return { src: url, text: "" };
+    const fileId = value.startsWith("file_id:") ? value.slice(8) : value;
+    if ((value.startsWith("file_id:") || fileId.length >= 20 && /^[A-Za-z0-9_-]+$/.test(fileId)) && getApiBase()) {
+      return { src: `${getApiBase()}/api/media/${encodeURIComponent(fileId)}`, text: "" };
+    }
+    return { src: "", text: value };
+  }
+
   // Strictly authenticates ONLY via verified Telegram WebApp or backend-signed token
   async function authenticateTelegram() {
     const tg = window.Telegram?.WebApp;
     const api = getApiBase();
     const params = new URLSearchParams(window.location.search);
-    const loginToken = params.get("tg_auth");
+    const loginCode = params.get("auth_code") || params.get("tg_auth");
 
     if (tg) {
       try {
@@ -260,30 +273,29 @@
     }
 
     // Case 1: One-time browser login token issued by /start login in bot
-    if (loginToken && api) {
+    if (loginCode && api) {
       try {
         const res = await fetch(`${api}/api/auth/exchange`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: loginToken })
+          body: JSON.stringify(/^\d{5}$/.test(loginCode) ? { code: loginCode } : { token: loginCode })
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data.ok && data.user && data.user.id) {
-            authSession = {
-              authenticated: true,
-              tgUser: data.user,
-              initData: "",
-              sessionToken: data.sessionToken || ""
-            };
-            sessionStorage.setItem("ip_tg_browser_session", JSON.stringify(authSession));
-            params.delete("tg_auth");
-            const cleanSearch = params.toString();
-            history.replaceState({}, "", location.pathname + (cleanSearch ? "?" + cleanSearch : ""));
-            hydrateFromServerUser(data.user, data.serverState);
-            return { ok: true };
-          }
-        }
+        if (!res.ok) return { ok: false, reason: "verify_failed" };
+        const data = await res.json();
+        if (!data.ok || !data.user?.id) return { ok: false, reason: "verify_failed" };
+        authSession = {
+          authenticated: true,
+          tgUser: data.user,
+          initData: "",
+          sessionToken: data.sessionToken || ""
+        };
+        sessionStorage.setItem("ip_tg_browser_session", JSON.stringify(authSession));
+        params.delete("auth_code");
+        params.delete("tg_auth");
+        const cleanSearch = params.toString();
+        history.replaceState({}, "", location.pathname + (cleanSearch ? "?" + cleanSearch : ""));
+        hydrateFromServerUser(data.user, data.serverState);
+        return { ok: true };
       } catch {
         return { ok: false, reason: "verify_failed" };
       }
@@ -351,17 +363,97 @@
     return { ok: true };
   }
 
+  async function exchangeLoginCode(code) {
+    const normalized = String(code || "").trim();
+    if (!/^\d{5}$/.test(normalized)) {
+      return { ok: false, error: "5 xonali kodni kiriting." };
+    }
+    const api = getApiBase();
+    if (!api) return { ok: false, error: "Kirish xizmati hozircha mavjud emas." };
+    try {
+      const response = await fetch(`${api}/api/auth/exchange`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: normalized })
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok || !result.user?.id) {
+        return { ok: false, error: result.error || "Kod noto'g'ri yoki muddati tugagan." };
+      }
+      authSession = {
+        authenticated: true,
+        tgUser: result.user,
+        initData: "",
+        sessionToken: result.sessionToken || ""
+      };
+      sessionStorage.setItem("ip_tg_browser_session", JSON.stringify(authSession));
+      hydrateFromServerUser(result.user, result.serverState);
+      return { ok: true };
+    } catch (error) {
+      console.error("Login code exchange failed:", error.message);
+      return { ok: false, error: "Kirish xizmatiga ulanib bo'lmadi." };
+    }
+  }
+
   function hydrateFromServerUser(user, serverState) {
     loadUserState(user);
     if (serverState && typeof serverState === "object") {
+      const localState = state;
+      const remoteStats = serverState.stats || {};
+      const localStats = localState.stats || {};
+      const remoteDate = String(remoteStats.lastActiveDate || "");
+      const localDate = String(localStats.lastActiveDate || "");
+      const latestStats = remoteDate >= localDate ? remoteStats : localStats;
+      const stats = { ...localStats, ...remoteStats, ...latestStats };
+      ["xp", "completedTests", "testsSolved", "totalCorrect", "totalAnswered"].forEach((key) => {
+        stats[key] = Math.max(Number(remoteStats[key]) || 0, Number(localStats[key]) || 0);
+      });
+      if (remoteDate === localDate) {
+        stats.streak = Math.max(Number(remoteStats.streak) || 0, Number(localStats.streak) || 0);
+        stats.dailySolved = Math.max(Number(remoteStats.dailySolved) || 0, Number(localStats.dailySolved) || 0);
+      }
+      const mergeById = (left, right) => {
+        const merged = new Map();
+        [...(Array.isArray(left) ? left : []), ...(Array.isArray(right) ? right : [])].forEach((item, index) => {
+          merged.set(item && item.id ? String(item.id) : JSON.stringify(item) + index, item);
+        });
+        return Array.from(merged.values()).slice(-30).reverse();
+      };
+      const completedResultIds = Array.from(new Set([
+        ...(Array.isArray(localState.completedResultIds) ? localState.completedResultIds : []),
+        ...(Array.isArray(serverState.completedResultIds) ? serverState.completedResultIds : [])
+      ].map(String)));
+      const completedResultOffset = Math.max(
+        Number(localState.completedResultOffset) || 0,
+        Number(serverState.completedResultOffset) || 0
+      );
+      const boundedResultIds = completedResultIds.slice(-1000);
+      const resultOffset = completedResultOffset + Math.max(0, completedResultIds.length - boundedResultIds.length);
+      const mergedSubjectProgress = Object.fromEntries(SUBJECTS.map((subject) => [
+        subject.id,
+        Math.max(Number(localState.subjectProgress[subject.id]) || 0, Number((serverState.subjectProgress || {})[subject.id]) || 0)
+      ]));
       state = {
         ...state,
         ...serverState,
         schemaVersion: SCHEMA_VERSION,
         profile: { ...state.profile, ...(serverState.profile || {}), id: String(user.id) },
-        stats: { ...state.stats, ...(serverState.stats || {}) },
-        subjectProgress: { ...state.subjectProgress, ...(serverState.subjectProgress || {}) }
+        stats,
+        subjectProgress: mergedSubjectProgress,
+        recentActivity: mergeById(localState.recentActivity, serverState.recentActivity),
+        quizHistory: mergeById(localState.quizHistory, serverState.quizHistory),
+        certificates: mergeById(localState.certificates, serverState.certificates)
       };
+      state.completedResultIds = boundedResultIds;
+      state.completedResultOffset = resultOffset;
+      state.stats.completedTests = Math.max(
+        Number(state.stats.completedTests) || 0,
+        state.completedResultOffset + state.completedResultIds.length
+      );
+      state.stats.testsSolved = state.stats.completedTests;
+      state.stats.overallProgress = Math.round(
+        SUBJECTS.reduce((total, subject) => total + Number(state.subjectProgress[subject.id] || 0), 0) / SUBJECTS.length
+      );
       const savedGrade = Number(state.profile.grade);
       state.profile.grade = savedGrade >= 5 && savedGrade <= 11 ? savedGrade : 9;
       if (!["uz", "ru", "en"].includes(state.profile.language)) state.profile.language = "uz";
@@ -369,6 +461,7 @@
         localStorage.setItem(storageKeyFor(state.profile.id), JSON.stringify(state));
       } catch {}
     }
+    saveState();
   }
 
   async function refreshUserFromBackend() {
@@ -381,9 +474,7 @@
       const res = await fetch(`${api}/api/user/me?t=${Date.now()}`, { headers });
       if (res.ok) {
         const data = await res.json();
-        if (data.ok && data.serverState) {
-          hydrateFromServerUser(authSession.tgUser, data.serverState);
-        }
+        if (data.ok) hydrateFromServerUser(authSession.tgUser, data.serverState);
         return true;
       }
     } catch {}
@@ -409,6 +500,8 @@
           certificates: state.certificates,
           invitedFriends: state.invitedFriends,
           quizHistory: state.quizHistory.slice(0, 30),
+          completedResultIds: state.completedResultIds,
+          completedResultOffset: state.completedResultOffset,
           usedPromos: state.usedPromos
         };
         await fetch(`${api}/api/user/sync`, {
@@ -482,9 +575,17 @@
     saveState();
   }
 
-  function recordCompletedTest({ subjectId, subjectName, correct, total, percent, grade, xpEarned }) {
-    const today = new Date().toISOString().slice(0, 10);
-    const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  function localDateKey(date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+  }
+
+  function recordCompletedTest({ resultId, subjectId, subjectName, correct, answered, total, percent, grade, xpEarned }) {
+    if (resultId && state.completedResultIds.includes(resultId)) return false;
+    const now = new Date();
+    const today = localDateKey(now);
+    const yesterday = localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+    const answeredCount = Math.max(0, Number(answered) || 0);
+    const correctCount = Math.max(0, Math.min(answeredCount, Number(correct) || 0));
 
     if (!state.stats.lastActiveDate) {
       state.stats.streak = 1;
@@ -500,10 +601,17 @@
 
     state.stats.completedTests += 1;
     state.stats.testsSolved = state.stats.completedTests;
-    state.stats.dailySolved += total;
-    state.stats.totalCorrect += correct;
-    state.stats.totalAnswered += total;
-    state.stats.xp += Number(xpEarned) || 0;
+    state.stats.dailySolved += answeredCount;
+    state.stats.totalCorrect += correctCount;
+    state.stats.totalAnswered += answeredCount;
+    state.stats.xp += Math.max(0, Number(xpEarned) || 0);
+    if (resultId) {
+      state.completedResultIds.unshift(resultId);
+      if (state.completedResultIds.length > 1000) {
+        state.completedResultOffset += state.completedResultIds.length - 1000;
+      }
+      state.completedResultIds = state.completedResultIds.slice(0, 1000);
+    }
 
     // Update real subjectProgress (keep highest achieved mastery % for that subject)
     const prevSubj = Number(state.subjectProgress[subjectId] || 0);
@@ -525,6 +633,7 @@
     if (state.recentActivity.length > 20) state.recentActivity.length = 20;
 
     saveState();
+    return true;
   }
 
   function resetAll() {
@@ -567,6 +676,7 @@
     updateConfig,
     getApiBase,
     safeUrl,
+    getSubjectIcon,
     authenticateTelegram,
     loadLeaderboard,
     getLeaderboard,
@@ -576,6 +686,7 @@
     addXP,
     recordCompletedTest,
     resetAll,
+    exchangeLoginCode,
     sendToTelegramBot,
     getBotUrl,
     getAuthHeaders

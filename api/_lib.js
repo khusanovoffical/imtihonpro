@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
-const EMPTY_DB = { users: {}, config: {}, loginTokens: {}, backups: [], reports: [], antiCheatEvents: [], duels: {} };
+const EMPTY_DB = { users: {}, config: {}, loginTokens: {}, adminLoginTokens: {}, aiKeys: {}, questionOverrides: {}, deletedQuestions: [], backups: [], reports: [], antiCheatEvents: [], duels: {} };
 const BOT_TOKEN = process.env.BOT_TOKEN || "";
 const STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || "";
 const TELEGRAM_TIMEOUT_MS = 8000;
@@ -64,6 +64,11 @@ function signToken(payload) {
   const encoded = Buffer.from(JSON.stringify(payload)).toString("base64url");
   const signature = crypto.createHmac("sha256", key).update(encoded).digest("base64url");
   return `${encoded}.${signature}`;
+}
+
+function hashOneTimeCode(code) {
+  if (!BOT_TOKEN) throw new Error("BOT_TOKEN is not configured");
+  return crypto.createHmac("sha256", BOT_TOKEN).update(String(code)).digest("hex");
 }
 
 function verifyToken(token) {
@@ -164,6 +169,10 @@ async function readDatabase() {
     users: saved.users || {},
     config: saved.config || {},
     loginTokens: saved.loginTokens || {},
+    adminLoginTokens: saved.adminLoginTokens || {},
+    aiKeys: saved.aiKeys || {},
+    questionOverrides: saved.questionOverrides || {},
+    deletedQuestions: saved.deletedQuestions || [],
     backups: saved.backups || [],
     reports: saved.reports || [],
     antiCheatEvents: saved.antiCheatEvents || [],
@@ -216,6 +225,6 @@ function staticConfig() {
 
 module.exports = {
   EMPTY_DB, sendJson, getBody, verifyTelegramInitData, signToken, verifyToken,
-  bearerToken, isAdminId, authenticateRequest, telegram, readDatabase,
+  hashOneTimeCode, bearerToken, isAdminId, authenticateRequest, telegram, readDatabase,
   writeDatabase, uploadDocument, downloadFile, requireAdmin, staticConfig, webAppBaseUrl
 };

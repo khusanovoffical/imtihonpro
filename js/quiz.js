@@ -51,6 +51,7 @@
     await loadBank(true);
     const t = I18N.t;
     const subj = Store.SUBJECTS.find((s) => s.id === (subjectId || Store.getState().selectedSubject)) || Store.SUBJECTS[0];
+    const subjectIcon = Store.getSubjectIcon(subj.id, subj.code);
     Store.getState().selectedSubject = subj.id;
     Store.saveState();
 
@@ -60,7 +61,7 @@
     const totalAvail = getQuestionCount(subj.id);
     wrap.innerHTML = `
       <div class="card flex items-center gap-3">
-        <div class="icon-box icon-box-primary" style="font-weight:700;font-size:18px;">${subj.code}</div>
+        <div class="icon-box icon-box-primary" style="font-weight:700;font-size:18px;">${subjectIcon.src ? `<img class="subject-icon-image" src="${App.escapeHtml(subjectIcon.src)}" alt="" />` : App.escapeHtml(subjectIcon.text)}</div>
         <div>
           <h2 class="text-lg font-bold">${App.escapeHtml(t(subj.key))}</h2>
           <div class="text-xs text-secondary">${totalAvail} ${App.escapeHtml(t("questions_label"))} · ${App.escapeHtml(Store.getRoleLabel())}</div>
@@ -136,31 +137,39 @@
 
   async function startQuiz(subjectId, mode = "timed", count = 5, diff = "all") {
     await loadBank(true);
-    let pool = getPool(subjectId);
+    const pool = getPool(subjectId);
     if (!pool.length) {
-      pool = Object.values(questionBank || {}).flat();
-    }
-    if (!pool.length) {
-      App.toast("Test savollari topilmadi");
+      App.toast("Bu fan bo'yicha test savollari mavjud emas.");
       return;
     }
 
+    const requestedCount = Math.max(1, Math.min(50, Number(count) || 5));
+    let candidates = pool;
+    let expandedDifficulty = false;
     if (diff !== "all") {
       const byDiff = pool.filter((q) => q.difficulty === diff);
-      if (byDiff.length) pool = byDiff;
+      if (byDiff.length >= requestedCount) candidates = byDiff;
+      else expandedDifficulty = true;
     }
 
     const state = Store.getState();
     if (state.profile.role === "school") {
-      const byGrade = pool.filter((q) => Array.isArray(q.grade) && q.grade.includes(state.profile.grade));
-      if (byGrade.length >= 3) {
-        const rest = pool.filter((q) => !byGrade.includes(q));
-        pool = [...byGrade, ...rest];
-      }
+      const byGrade = candidates.filter((q) => Array.isArray(q.grade) && q.grade.includes(state.profile.grade));
+      const rest = candidates.filter((q) => !byGrade.includes(q));
+      candidates = [...byGrade, ...rest];
     }
 
-    const shuffled = [...pool].sort(() => Math.random() - 0.5);
-    const chosen = shuffled.slice(0, Math.min(count, shuffled.length));
+    const shuffled = [...candidates];
+    for (let i = shuffled.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    }
+    const chosen = shuffled.slice(0, requestedCount);
+    if (chosen.length < requestedCount) {
+      App.toast(`Bu fan uchun ${chosen.length} ta savol bor, ${requestedCount} ta so'ralgan. Mavjud savollar ochiladi.`);
+    } else if (expandedDifficulty) {
+      App.toast("Tanlangan qiyinlikda savol kam, so'ralgan sonni to'ldirish uchun boshqa qiyinliklardan ham tanlandi.");
+    }
 
     state.activeQuiz = {
       subjectId,
@@ -394,7 +403,7 @@
     stopTimer();
     const state = Store.getState();
     const quiz = state.activeQuiz;
-    if (!quiz) return;
+    if (!quiz || quiz.finished) return;
     quiz.finished = true;
 
     let correct = 0;
@@ -418,7 +427,8 @@
     const total = quiz.questions.length;
     const percent = Math.round((correct / Math.max(1, total)) * 100);
     const grade = Store.calcGrade(percent);
-    const xpEarned = correct * 15 + (percent >= 80 ? 50 : 10);
+    const answered = correct + wrong;
+    const xpEarned = correct * 15 + (correct > 0 && percent >= 80 ? 50 : 0);
     const spentSec = Math.max(1, Math.round((Date.now() - quiz.startedAt) / 1000));
     const subj = Store.SUBJECTS.find((s) => s.id === quiz.subjectId) || Store.SUBJECTS[0];
     const subjectName = I18N.t(subj.key);
@@ -436,21 +446,32 @@
       xpEarned,
       spentSec,
       errors,
-      date: new Date().toISOString().slice(0, 10)
+      date: (() => {
+        const now = new Date();
+        return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+      })()
     };
     state.lastResult = result;
     state.quizHistory.unshift({
       id: result.id,
       subject: subjectName,
+      correct,
+      wrong,
+      skipped,
+      total,
+      answered,
       percent,
       grade,
+      xpEarned,
       date: result.date
     });
 
     Store.recordCompletedTest({
+      resultId: result.id,
       subjectId: quiz.subjectId,
       subjectName,
       correct,
+      answered,
       total,
       percent,
       grade,
@@ -492,6 +513,8 @@
             <div class="flex flex-wrap gap-2 text-xs font-semibold">
               <span class="pill pill-success">✓ ${r.correct} ${App.escapeHtml(t("correct"))}</span>
               <span class="pill pill-danger">✕ ${r.wrong} ${App.escapeHtml(t("wrong"))}</span>
+              <span class="pill pill-neutral">${r.skipped} ${App.escapeHtml(t("skipped"))}</span>
+              <span class="pill pill-neutral">${r.total} ta jami</span>
               <span class="pill pill-amber">⚡ +${r.xpEarned} XP</span>
               <span class="pill pill-neutral">⏱ ${formatTime(r.spentSec)}</span>
             </div>

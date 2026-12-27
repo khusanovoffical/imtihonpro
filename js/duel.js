@@ -209,6 +209,8 @@
       idx: 0,
       myScore: 0,
       oppScore: 0,
+      answeredCount: 0,
+      resultId: `duel-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       timeLeft: 15,
       answered: false,
       done: false
@@ -233,17 +235,21 @@
     stopDuelTimer();
 
     if (matchState.done) {
+      if (matchState.resultRecorded) return;
       const outcome = matchState.myScore > matchState.oppScore ? "win"
         : matchState.myScore < matchState.oppScore ? "lose" : "draw";
-      const xp = outcome === "win" ? 120 : outcome === "draw" ? 60 : 30;
+      const xp = matchState.myScore * 15 + (outcome === "win" ? 30 : outcome === "draw" && matchState.myScore > 0 ? 15 : 0);
       const total = matchState.questions.length;
       const pct = Math.round((matchState.myScore / Math.max(1, total)) * 100);
       const subj = Store.SUBJECTS.find((s) => s.id === matchState.subjectId) || Store.SUBJECTS[0];
 
+      matchState.resultRecorded = true;
       Store.recordCompletedTest({
+        resultId: matchState.resultId,
         subjectId: matchState.subjectId,
         subjectName: `${t(subj.key)} (Duel)`,
         correct: matchState.myScore,
+        answered: matchState.answeredCount,
         total,
         percent: pct,
         grade: Store.calcGrade(pct),
@@ -330,6 +336,7 @@
       btn.addEventListener("click", () => {
         if (matchState.answered) return;
         matchState.answered = true;
+        matchState.answeredCount += 1;
         const pick = Number(btn.getAttribute("data-duel-opt"));
         const isCorrect = pick === q.answer;
         btn.classList.add(isCorrect ? "correct" : "wrong");

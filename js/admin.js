@@ -125,6 +125,12 @@
         </div>
 
         <div class="card flex-col gap-3">
+          <h3 class="text-base font-bold">Barcha testlar: nashr qilingan va qoralamalar</h3>
+          <input id="server-question-search" class="input" type="search" placeholder="Savol yoki fan bo'yicha qidirish..." />
+          <div id="server-question-list" class="flex-col gap-2"><span class="text-xs text-muted">Savollar yuklanmoqda...</span></div>
+        </div>
+
+        <div class="card flex-col gap-3">
           <h2 class="text-base font-bold">Tezkor amallar</h2>
           <div class="stats-grid-2">
             <button type="button" class="btn btn-soft btn-sm" data-admin-go="tests">➕ Savol qo'shish</button>
@@ -162,38 +168,28 @@
       <div class="card flex-col gap-4">
         <div class="flex items-center justify-between gap-3">
           <div>
-            <h2 class="text-base font-bold">GitHub Actions + Gemini API Free Tier</h2>
-            <p class="text-xs text-secondary mt-1">Har kuni/hafta bulutda 9 ta fan uchun yangi savollar yaratilib <code>data/tests.json</code> ga avtomatik commit qilinadi.</p>
+            <h2 class="text-base font-bold">AI provayderlari</h2>
+            <p class="text-xs text-secondary mt-1">Kalitlar faqat server tomondagi private STORAGE_CHAT_ID bazasida saqlanadi.</p>
           </div>
           <label class="switch">
             <input id="ai-flag" type="checkbox" ${cfg.featureFlags.aiAutoTests ? "checked" : ""} />
             <span class="switch-slider"></span>
           </label>
         </div>
-        <div class="flex flex-wrap gap-2">
-          <span class="pill pill-primary">Jadval: Har hafta (Yakshanba 03:00 UTC)</span>
-          <span class="pill pill-success">Model: gemini-2.0-flash (Free)</span>
-          <span class="pill pill-amber">Secret: GEMINI_API_KEY</span>
+        <div id="ai-provider-status" class="flex flex-wrap gap-2"><span class="text-xs text-muted">Providerlar tekshirilmoqda...</span></div>
+        <div class="stats-grid-2">
+          ${["groq", "gemini", "openrouter", "openai", "anthropic", "mistral", "deepseek"].map((provider) => `
+            <div class="field">
+              <label for="ai-key-${provider}">${esc(provider)} API key</label>
+              <input id="ai-key-${provider}" class="input" type="password" autocomplete="new-password" data-ai-key="${provider}" placeholder="Kalitni serverda saqlash uchun kiriting" />
+              <label class="text-xs text-muted"><input type="checkbox" data-ai-clear="${provider}" /> Saqlangan kalitni o'chirish</label>
+            </div>
+          `).join("")}
         </div>
-        <div class="explanation-box">
-          <strong>Ishga tushirish:</strong> GitHub repo → Settings → Secrets → Actions bo'limiga <code>GEMINI_API_KEY</code> qo'shing. So'ng <code>Actions → Auto Update Tests → Run workflow</code> tugmasini bosing. Kompyuteringizga hech narsa o'rnatish shart emas!
-        </div>
+        <button id="btn-save-ai-keys" type="button" class="btn btn-primary btn-pill btn-sm" style="align-self:flex-start;">API kalitlarini saqlash</button>
       </div>
-
       <div class="card flex-col gap-3">
-        <h3 class="text-base font-bold">Tekshiruv navbati (Review Queue — namuna)</h3>
-        <div class="card-sm flex-col gap-2">
-          <div class="flex items-center justify-between"><span class="pill pill-primary">Matematika · 10-sinf</span><span class="text-xs text-muted">O'rta</span></div>
-          <p class="text-sm font-medium">Agar log₅(x) = 3 bo'lsa, x ning qiymatini toping.</p>
-          <p class="text-xs text-secondary">Izoh: x = 5³ = 125.</p>
-          <div class="flex gap-2">
-            <button type="button" class="btn btn-success btn-pill btn-sm" id="btn-approve-ai">✓ Tasdiqlash</button>
-          </div>
-        </div>
-
-        <div class="card flex-col gap-3">
           <h2 class="text-base font-bold">Talab bo'yicha AI test yaratish</h2>
-          <div id="ai-provider-status" class="flex flex-wrap gap-2"><span class="text-xs text-muted">Providerlar tekshirilmoqda...</span></div>
           <div class="stats-grid-2">
             <div class="field"><label for="ai-subject">Fan</label><select id="ai-subject" class="select">${Store.SUBJECTS.map((s) => `<option value="${s.id}">${esc(I18N.t(s.key))}</option>`).join("")}</select></div>
             <div class="field"><label for="ai-grade">Sinf</label><select id="ai-grade" class="select">${Array.from({ length: 7 }, (_, i) => `<option value="${i + 5}">${i + 5}-sinf</option>`).join("")}</select></div>
@@ -205,8 +201,7 @@
             <button id="btn-generate-tests" type="button" class="btn btn-primary btn-pill">AI bilan yaratish</button>
             <button id="btn-ai-prompt" type="button" class="btn btn-secondary btn-pill">Tayyor Prompt</button>
           </div>
-          <p class="text-xs text-muted">Kalitlar faqat Vercel environment variables orqali beriladi; hech qaysi API kaliti brauzerga yuborilmaydi.</p>
-        </div>
+          <p class="text-xs text-muted">API kalitlari brauzerga qaytarilmaydi. Yangi kalitlarni vergul bilan ajratib navbat sifatida kiriting.</p>
       </div>
     `;
 
@@ -214,30 +209,42 @@
       cfg.featureFlags.aiAutoTests = e.target.checked;
       if (await Store.updateConfig(cfg)) toast("AI Avto-test holati saqlandi!");
     });
-    document.getElementById("btn-approve-ai").addEventListener("click", () => {
-      Store.getState().adminQuestions.unshift({
-        id: "ai-" + Date.now(),
-        subjectId: "matematika",
-        grade: [10, 11],
-        difficulty: "medium",
-        question: "Agar log₅(x) = 3 bo'lsa, x ning qiymatini toping.",
-        options: ["15", "25", "125", "243"],
-        answer: 2,
-        explanation: "Logarifm ta'rifiga ko'ra x = 5³ = 125."
-      });
-      Store.saveState();
-      toast("Savol bazaga qo'shildi!");
-    });
     Promise.resolve().then(async () => fetch("./api/admin-generate", { headers: await adminHeaders(), cache: "no-store" }))
       .then((response) => response.ok ? response.json() : Promise.reject(new Error("Provider status unavailable")))
       .then((result) => {
         document.getElementById("ai-provider-status").innerHTML = Object.entries(result.providers || {})
-          .map(([name, enabled]) => `<span class="pill ${enabled ? "pill-success" : "pill-neutral"}">${esc(name)} · ${enabled ? "faol" : "kalit yo'q"}</span>`).join("");
+          .map(([name, status]) => `<span class="pill ${status.enabled ? "pill-success" : "pill-neutral"}">${esc(name)} · ${status.enabled ? `${status.keyCount} kalit` : "sozlanmagan"}</span>`).join("");
       })
       .catch((error) => {
         console.error("AI provider status unavailable:", error);
         document.getElementById("ai-provider-status").textContent = "Provider holatini olib bo'lmadi.";
       });
+    document.getElementById("btn-save-ai-keys").addEventListener("click", async () => {
+      const keys = {};
+      wrap.querySelectorAll("[data-ai-key]").forEach((input) => {
+        const provider = input.getAttribute("data-ai-key");
+        const clear = wrap.querySelector(`[data-ai-clear="${provider}"]`).checked;
+        if (input.value.trim() || clear) keys[provider] = input.value.trim();
+      });
+      if (!Object.keys(keys).length) return toast("Yangi API kalitini kiriting yoki saqlangan kalitni o'chirishni tanlang.");
+      try {
+        const response = await fetch("./api/admin-generate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...await adminHeaders() },
+          body: JSON.stringify({ action: "save-keys", keys })
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
+        wrap.querySelectorAll("[data-ai-key]").forEach((input) => { input.value = ""; });
+        wrap.querySelectorAll("[data-ai-clear]").forEach((input) => { input.checked = false; });
+        document.getElementById("ai-provider-status").innerHTML = Object.entries(result.providers || {})
+          .map(([name, status]) => `<span class="pill ${status.enabled ? "pill-success" : "pill-neutral"}">${esc(name)} · ${status.enabled ? `${status.keyCount} kalit` : "sozlanmagan"}</span>`).join("");
+        toast("API kalitlari serverda saqlandi.");
+      } catch (error) {
+        console.error("Could not save AI API keys:", error);
+        toast(error.message || "API kalitlarini saqlab bo'lmadi.");
+      }
+    });
     document.getElementById("btn-generate-tests").addEventListener("click", async () => {
       const button = document.getElementById("btn-generate-tests");
       button.disabled = true;
@@ -254,7 +261,7 @@
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
-        toast(`${result.count} ta savol testlar bazasiga qo'shildi.`);
+        toast(`${result.count} ta savol qoralamaga qo'shildi; Testlar bo'limida tekshirib nashr qiling.`);
       } catch (error) {
         console.error("AI question generation failed:", error);
         toast(error.message || "AI savollarini yaratib bo'lmadi.");
@@ -375,20 +382,89 @@
       </div>
     `;
 
-    document.getElementById("btn-add-q").addEventListener("click", () => {
+    let editingServerQuestion = null;
+    const addQuestionButton = document.getElementById("btn-add-q");
+    const questionFields = () => ({
+      subjectId: document.getElementById("q-subj").value,
+      grade: [5, 6, 7, 8, 9, 10, 11],
+      difficulty: document.getElementById("q-diff").value,
+      question: document.getElementById("q-text").value.trim(),
+      options: ["q-a", "q-b", "q-c", "q-d"].map((id) => document.getElementById(id).value.trim()),
+      answer: Number(document.getElementById("q-ans").value),
+      explanation: document.getElementById("q-exp").value.trim(),
+      image: document.getElementById("q-img").value.trim()
+    });
+    let serverQuestions = null;
+    const loadServerQuestions = async (refresh = false) => {
+      try {
+        if (refresh || !serverQuestions) {
+          const response = await fetch("./api/admin-import", { headers: await adminHeaders(), cache: "no-store" });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
+          serverQuestions = result.questions || [];
+        }
+        const query = document.getElementById("server-question-search").value.trim().toLowerCase();
+        const filtered = serverQuestions.filter((question) =>
+          !query || `${question.question} ${question.subjectId} ${question.id}`.toLowerCase().includes(query)
+        );
+        document.getElementById("server-question-list").innerHTML = `
+          <span class="text-xs text-muted">${filtered.length} / ${serverQuestions.length} savol · qidiruvda natijalarning dastlabki 50 tasi</span>
+          ${filtered.slice(0, 50).map((question, index) => `
+            <div class="card-sm flex-col gap-2">
+              <div class="flex items-center justify-between gap-2 flex-wrap">
+                <span class="pill pill-primary">${esc(question.subjectId)}</span>
+                <span class="pill ${question.status === "draft" ? "pill-amber" : "pill-success"}">${question.status === "draft" ? "Qoralama" : "Nashr qilingan"}</span>
+                <span class="text-xs text-muted">${esc(question.id)}</span>
+              </div>
+              <div class="text-sm font-medium">${esc(question.question)}</div>
+              <div class="flex flex-wrap gap-2">
+                <button type="button" class="btn btn-secondary btn-pill btn-sm" data-edit-server-q="${index}">Tahrirlash</button>
+                <button type="button" class="btn btn-soft btn-pill btn-sm" data-toggle-server-q="${index}">${question.status === "draft" ? "Nashr qilish" : "Qoralamaga olish"}</button>
+                <button type="button" class="btn btn-danger btn-pill btn-sm" data-delete-server-q="${index}">O'chirish</button>
+              </div>
+            </div>
+          `).join("")}
+        `;
+        return filtered.slice(0, 50);
+      } catch (error) {
+        console.error("Could not load question bank for editing:", error);
+        document.getElementById("server-question-list").textContent = error.message || "Savollar ro'yxatini yuklab bo'lmadi.";
+        return [];
+      }
+    };
+
+    addQuestionButton.addEventListener("click", async () => {
       const text = document.getElementById("q-text").value.trim();
       const opts = ["q-a", "q-b", "q-c", "q-d"].map((id) => document.getElementById(id).value.trim());
       if (!text || opts.some((o) => !o)) return toast("Savol va barcha 4 variantni to'ldiring!");
+      if (editingServerQuestion) {
+        const updated = { ...questionFields(), id: editingServerQuestion.id };
+        try {
+          const response = await fetch("./api/admin-import", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...await adminHeaders() },
+            body: JSON.stringify({
+              action: "update",
+              source: editingServerQuestion.source,
+              status: editingServerQuestion.status || "published",
+              question: updated
+            })
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
+          editingServerQuestion = null;
+          addQuestionButton.textContent = "➕ Qo'shish";
+          toast("Test savoli yangilandi.");
+          await loadServerQuestions(true);
+        } catch (error) {
+          console.error("Question update failed:", error);
+          toast(error.message || "Savolni yangilab bo'lmadi.");
+        }
+        return;
+      }
       state.adminQuestions.unshift({
-        id: "adm-" + Date.now(),
-        subjectId: document.getElementById("q-subj").value,
-        grade: [5, 6, 7, 8, 9, 10, 11],
-        difficulty: document.getElementById("q-diff").value,
-        question: text,
-        options: opts,
-        answer: Number(document.getElementById("q-ans").value),
-        explanation: document.getElementById("q-exp").value.trim(),
-        image: document.getElementById("q-img").value.trim()
+        ...questionFields(),
+        id: "adm-" + Date.now()
       });
       Store.saveState();
       toast("Savol qo'shildi!");
@@ -437,6 +513,50 @@
         renderTests(wrap);
       });
     });
+
+    document.getElementById("server-question-search").addEventListener("input", () => loadServerQuestions());
+    document.getElementById("server-question-list").addEventListener("click", async (event) => {
+      const button = event.target.closest("[data-edit-server-q], [data-toggle-server-q], [data-delete-server-q]");
+      if (!button) return;
+      const questions = await loadServerQuestions();
+      const index = Number(button.getAttribute("data-edit-server-q") || button.getAttribute("data-toggle-server-q") || button.getAttribute("data-delete-server-q"));
+      const question = questions[index];
+      if (!question) return;
+      if (button.hasAttribute("data-edit-server-q")) {
+        editingServerQuestion = question;
+        document.getElementById("q-subj").value = question.subjectId;
+        document.getElementById("q-diff").value = question.difficulty || "medium";
+        document.getElementById("q-text").value = question.question || "";
+        ["q-a", "q-b", "q-c", "q-d"].forEach((id, optionIndex) => {
+          document.getElementById(id).value = question.options[optionIndex] || "";
+        });
+        document.getElementById("q-ans").value = String(question.answer);
+        document.getElementById("q-exp").value = question.explanation || "";
+        document.getElementById("q-img").value = question.image || "";
+        addQuestionButton.textContent = "O'zgarishni saqlash";
+        document.getElementById("q-text").scrollIntoView({ behavior: "smooth", block: "center" });
+        return;
+      }
+      if (button.hasAttribute("data-delete-server-q") && !window.confirm("Ushbu savolni o'chirasizmi?")) return;
+      const payload = button.hasAttribute("data-delete-server-q")
+        ? { action: "delete", id: question.id, source: question.source }
+        : { action: "update", source: question.source, status: question.status === "draft" ? "published" : "draft", question };
+      try {
+        const response = await fetch("./api/admin-import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...await adminHeaders() },
+          body: JSON.stringify(payload)
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || `Request failed (${response.status})`);
+        toast(button.hasAttribute("data-delete-server-q") ? "Savol o'chirildi." : "Savol holati yangilandi.");
+        await loadServerQuestions(true);
+      } catch (error) {
+        console.error("Question management failed:", error);
+        toast(error.message || "Savolni saqlab bo'lmadi.");
+      }
+    });
+    loadServerQuestions();
   }
 
   function renderAds(wrap) {
@@ -735,10 +855,13 @@
       <div class="card flex-col gap-3">
         <h2 class="text-base font-bold">Fanlarni yoqish va ikonkalari</h2>
         ${Store.SUBJECTS.map((subject) => `
-          <div class="setting-row">
-            <strong>${esc(I18N.t(subject.key))}</strong>
-            <input class="input" style="max-width:100px" aria-label="${esc(subject.id)} icon" data-subject-icon="${esc(subject.id)}" maxlength="12" value="${esc((cfg.subjectIcons || {})[subject.id] || subject.code)}" />
-            <input type="checkbox" aria-label="${esc(subject.id)} enabled" data-subject-enabled="${esc(subject.id)}" ${(!cfg.subjectEnabled || cfg.subjectEnabled[subject.id] !== false) ? "checked" : ""} />
+          <div class="card-sm flex-col gap-2">
+            <div class="flex items-center justify-between gap-2">
+              <strong>${esc(I18N.t(subject.key))}</strong>
+              <label class="text-xs"><input type="checkbox" aria-label="${esc(subject.id)} enabled" data-subject-enabled="${esc(subject.id)}" ${(!cfg.subjectEnabled || cfg.subjectEnabled[subject.id] !== false) ? "checked" : ""} /> Faol</label>
+            </div>
+            <label class="text-xs text-muted" for="subject-icon-${esc(subject.id)}">Ikonka / logo: matn, HTTPS URL yoki Telegram file_id</label>
+            <input id="subject-icon-${esc(subject.id)}" class="input" aria-label="${esc(subject.id)} icon" data-subject-icon="${esc(subject.id)}" maxlength="512" value="${esc((cfg.subjectIcons || {})[subject.id] || subject.code)}" />
           </div>
         `).join("")}
         <div class="field"><label for="brand-logo-text">Platforma logotipi matni</label><input id="brand-logo-text" class="input" value="${esc(cfg.brandName || "ImtihonPro")}" /></div>
@@ -768,7 +891,7 @@
         cfg.subjectEnabled[input.getAttribute("data-subject-enabled")] = input.checked;
       });
       wrap.querySelectorAll("[data-subject-icon]").forEach((input) => {
-        cfg.subjectIcons[input.getAttribute("data-subject-icon")] = input.value.trim().slice(0, 12);
+        cfg.subjectIcons[input.getAttribute("data-subject-icon")] = input.value.trim().slice(0, 512);
       });
       cfg.brandName = document.getElementById("brand-logo-text").value.trim().slice(0, 40) || "ImtihonPro";
       if (await Store.updateConfig(cfg)) toast("Fan sozlamalari saqlandi.");

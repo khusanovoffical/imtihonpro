@@ -12,9 +12,10 @@
 3. **9 fan + Test tizimi (`data/tests.json` + `js/quiz.js`):** Vaqtli imtihon & Izohli mashq, auto-save, `A+/A/B+/B/C` daraja, XP, streak, xatolar tahlili, anti-cheat.
 4. **Sertifikat generatori (`js/cert.js`):** Pure HTML5 Canvas — 3 shablon (`Rasmiy Klassik`, `Zamonaviy Minimalist`, `Premium Oltin`), A4 Landscape & 9:16 Story, rasm yoki monogramma, QR tekshirish (`?verify=ID`), muhr va admin imzosi.
 5. **1v1 Duel & Referal (`js/duel.js`):** `Kod berish` / `Kod terish` (5 xonali kod), taklif havolasi, XP bonus, reyting jadvali.
-6. **Boshqaruv:** `admin.html` faqat Telegram Mini App ichida server tasdiqlagan `initData` va `ADMIN_IDS` bilan ochiladi. Botda `/admin` buyrug'idan foydalaning.
+6. **Boshqaruv:** `admin.html` admin Telegram ID'si tekshiriladigan `/admin` bot buyrug'i orqali olinadigan bir martalik havola yoki tekshirilgan Mini App `initData` bilan ochiladi. Admin panelda nashr qilingan va qoralama testlarni tahrirlash, nashr qilish va o'chirish mumkin.
 7. **Webhook va saqlash:** Vercel Functions (`api/`) Telegram webhook, foydalanuvchi REST API, private Telegram kanalidagi JSON saqlash va kundalik backup/restore'ni bajaradi.
-8. **Bulutda avto-test (`.github/workflows/auto_tests.yml`):** Har hafta Gemini API free tier (`GEMINI_API_KEY` secret) orqali 9 fan uchun yangi savollar yaratib `data/tests.json` ga qo'shadi.
+8. **AI test yaratish:** Admin panel Gemini, Groq va boshqa providerlar bilan savollar yaratadi. Gemini so'rovlari bo'laklarga bo'linadi; yaratilgan savollar avval qoralama bo'lib, admin tasdiqlagach nashr qilinadi. `GROQ_API_KEYS` vergul bilan ajratilgan kalitlar ro'yxatini, `GROQ_API_KEY` esa bitta kalitni qabul qiladi.
+9. **Bir martalik kirish:** Botdagi `/start login` 10 daqiqalik 5 xonali kod va to'g'ridan-to'g'ri kirish havolasini yuboradi. Kod istalgan brauzerda Telegram hisobiga bog'langan mavjud profilni ochadi.
 
 ## Vercel sozlash
 Repository'ni Vercel'ga import qiling (Root Directory: repository root; Build Command va Output Directory bo'sh qolsin). Quyidagi Environment Variables'ni Vercel Project Settings'da sozlang:
@@ -27,9 +28,12 @@ Repository'ni Vercel'ga import qiling (Root Directory: repository root; Build Co
 | `WEBAPP_URL` | Majburiy | `https://khusanovoffical.github.io/imtihonpro/` |
 | `WEBHOOK_SECRET` | Majburiy, maxfiy | Telegram webhook `secret_token` tekshiruvi uchun tasodifiy qiymat. |
 | `CRON_SECRET` | Majburiy, maxfiy | Kundalik backup endpoint'ini himoyalovchi tasodifiy qiymat. |
+| `GEMINI_API_KEY` | Ixtiyoriy | Gemini AI savol yaratish uchun. Admin panel orqali ham server-side kalit kiritish mumkin. |
+| `GROQ_API_KEY` | Ixtiyoriy | Groq uchun bitta API kaliti. |
+| `GROQ_API_KEYS` | Ixtiyoriy | Groq kalitlarini vergul bilan ajratilgan ro'yxati; limit yoki xato bo'lganda navbatdagi kalit sinab ko'riladi. |
 
 Deploydan so'ng BotFather'da Vercel domenini Mini App domeni sifatida ruxsat bering. Telegram Bot API `setWebhook` orqali webhook URL'ini `https://<deploy-domain>/api/webhook` qilib, `WEBHOOK_SECRET` qiymatini `secret_token` sifatida o'rnating. Private storage kanalida botga xabar yuborish va xabarni pinlash huquqlari kerak. Kundalik backup Vercel Cron orqali har kuni 02:00 UTC'da bajariladi. Admin bot ichida `/admin` yuboradi; boshqaruv HTML'i va admin API'lari server tokeni bilan himoyalangan.
 
 Vercel uchun `api/` ichidagi kod faqat Node.js built-in API'lardan foydalanadi; dependency o'rnatish yoki frontend build yo'q. `bot/bot.py` — avvalgi, ixtiyoriy polling bot; Vercel webhook deploy'i uni ishga tushirishni talab qilmaydi.
 
-Avto-test uchun ixtiyoriy: GitHub repo → **Settings → Secrets and variables → Actions → `GEMINI_API_KEY`**.
+AI kalitlarini admin paneldagi **AI Avto-test** bo'limida boshqarish mumkin. Kalitlar browserga qaytarilmaydi va `STORAGE_CHAT_ID` ichidagi server ma'lumotlarida saqlanadi; muhit o'zgaruvchilari ham qo'llab-quvvatlanadi.
