@@ -719,15 +719,49 @@
     });
   }
 
+  async function configureApiRequests() {
+    const configResponse = await fetch("./data/config.json", { cache: "no-store" });
+    if (!configResponse.ok) throw new Error(`Static configuration request failed: ${configResponse.status}`);
+    const config = await configResponse.json();
+    const apiBase = new URL(config.apiBaseUrl || ".", window.location.href).origin;
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = (input, options) => {
+      const request = input instanceof Request ? input : null;
+      const rawUrl = request ? request.url : input instanceof URL ? input.href : input;
+      if (typeof rawUrl === "string") {
+        const target = new URL(rawUrl, window.location.href);
+        const apiPathIndex = target.pathname.indexOf("/api/");
+        if (target.origin === window.location.origin && apiPathIndex !== -1) {
+          const apiUrl = new URL(`${target.pathname.slice(apiPathIndex)}${target.search}${target.hash}`, apiBase);
+          const resource = request ? new Request(apiUrl.toString(), request) : apiUrl.toString();
+          return originalFetch(resource, options);
+        }
+      }
+      return originalFetch(input, options);
+    };
+  }
+
   async function init() {
     I18N.setLang(I18N.getLang());
     applyTheme(localStorage.getItem("ip_theme") || "light");
 
+    try {
+      await configureApiRequests();
+    } catch (error) {
+      console.error("Could not configure the API origin:", error.message);
+    }
     await Store.loadConfig();
     renderBannerAndMaintenance();
     bindEvents();
 
     const params = new URLSearchParams(window.location.search);
+    const browserAuth = params.get("auth");
+    if (browserAuth) {
+      params.delete("auth");
+      params.set("tg_auth", browserAuth);
+      const query = params.toString();
+      history.replaceState(null, "", `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`);
+    }
     const verifyId = params.get("verify");
 
     // Verify Telegram session first

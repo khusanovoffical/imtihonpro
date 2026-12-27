@@ -1,26 +1,51 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="uz">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Page unavailable</title>
+  <title>ImtihonPro Admin</title>
   <style>
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: #f8fafc; color: #334155; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
     main { max-width: 420px; }
   </style>
 </head>
 <body>
-  <main><h1>Page unavailable</h1><p>This page could not be found.</p></main>
+  <main><h1>🔒 Boshqaruv paneli</h1><p>Administrator sifatida tasdiqlangan Telegram hisobingiz bilan kiring.</p></main>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     (async function () {
-      const saved = sessionStorage.getItem("ip_admin_token");
-      const initData = window.Telegram?.WebApp?.initData || "";
+      const pageUrl = new URL(window.location.href);
+      const botToken = pageUrl.searchParams.get("admin_token") || "";
+      const saved = botToken || sessionStorage.getItem("ip_admin_token");
+      if (botToken) {
+        pageUrl.searchParams.delete("admin_token");
+        history.replaceState(null, "", pageUrl.pathname + pageUrl.search + pageUrl.hash);
+        sessionStorage.setItem("ip_admin_token", botToken);
+      }
       try {
+        const configResponse = await fetch("./data/config.json", { cache: "no-store" });
+        if (!configResponse.ok) throw new Error("API configuration is unavailable");
+        const config = await configResponse.json();
+        const apiBase = new URL(config.apiBaseUrl || ".", window.location.href).origin;
+        const apiFetch = window.fetch.bind(window);
+        window.fetch = (input, options) => {
+          const request = input instanceof Request ? input : null;
+          const rawUrl = request ? request.url : input instanceof URL ? input.href : input;
+          if (typeof rawUrl === "string") {
+            const target = new URL(rawUrl, window.location.href);
+            const apiPathIndex = target.pathname.indexOf("/api/");
+            if (target.origin === window.location.origin && apiPathIndex !== -1) {
+              const apiUrl = new URL(`${target.pathname.slice(apiPathIndex)}${target.search}${target.hash}`, apiBase);
+              return apiFetch(request ? new Request(apiUrl.toString(), request) : apiUrl.toString(), options);
+            }
+          }
+          return apiFetch(input, options);
+        };
+        const initData = window.Telegram?.WebApp?.initData || "";
         let token = saved || "";
         const authorize = async () => {
-          const auth = await fetch("./api/admin-auth", {
+          const auth = await fetch(new URL("/api/admin-auth", apiBase), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ initData })
@@ -35,13 +60,13 @@
           sessionStorage.setItem("ip_admin_token", token);
         }
         if (!token) return;
-        let page = await fetch("./api/admin-ui", { headers: { Authorization: "Bearer " + token } });
+        let page = await fetch(new URL("/api/admin-ui", apiBase), { headers: { Authorization: "Bearer " + token } });
         if (!page.ok) {
           sessionStorage.removeItem("ip_admin_token");
           token = initData ? await authorize() : "";
           if (!token) return;
           sessionStorage.setItem("ip_admin_token", token);
-          page = await fetch("./api/admin-ui", { headers: { Authorization: "Bearer " + token } });
+          page = await fetch(new URL("/api/admin-ui", apiBase), { headers: { Authorization: "Bearer " + token } });
           if (!page.ok) return;
         }
         document.open();

@@ -1,4 +1,4 @@
-const { sendJson } = require("./_lib");
+const { sendJson, webAppBaseUrl } = require("./_lib");
 
 const routes = {
   "admin-auth": require("./_admin-auth"),
@@ -27,6 +27,20 @@ const routes = {
 };
 
 module.exports = async function routeApi(req, res) {
+  const allowedOrigin = new URL(webAppBaseUrl()).origin;
+  const requestOrigin = req.headers.origin;
+  res.setHeader("Vary", "Origin");
+  if (requestOrigin === allowedOrigin) {
+    res.setHeader("Access-Control-Allow-Origin", allowedOrigin);
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Telegram-Init-Data");
+    res.setHeader("Access-Control-Max-Age", "600");
+  }
+  if (req.method === "OPTIONS") {
+    res.status(204).end();
+    return;
+  }
+
   let pathname;
   let routeQuery;
   try {

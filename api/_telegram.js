@@ -1,11 +1,10 @@
 const crypto = require("crypto");
-const { sendJson, getBody, isAdminId, telegram, readDatabase, writeDatabase } = require("./_lib");
+const { sendJson, getBody, isAdminId, signToken, telegram, readDatabase, writeDatabase, webAppBaseUrl } = require("./_lib");
 const { createBackup } = require("./_backup");
 
 function appUrl(pathname = "") {
-  const base = (process.env.WEBAPP_URL || "https://khusanovoffical.github.io/imtihonpro/").replace(/\/+$/, "");
-  if (!/^https:\/\//i.test(base)) throw new Error("WEBAPP_URL must be an HTTPS URL");
-  return `${base}/${pathname}`;
+  const path = String(pathname).replace(/^\/+/, "");
+  return `${webAppBaseUrl()}/${path}`;
 }
 
 function launchUrl(startParam = "") {
@@ -16,12 +15,65 @@ function launchUrl(startParam = "") {
   return url.toString();
 }
 
+function escapeHtml(value) {
+  return String(value || "").replace(/[&<>"]/g, (char) => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    "\"": "&quot;"
+  })[char]);
+}
+
 async function sendText(chatId, text, replyMarkup) {
   await telegram("sendMessage", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: chatId, text, reply_markup: replyMarkup })
+    body: JSON.stringify({
+      chat_id: chatId,
+      text,
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+      reply_markup: replyMarkup
+    })
   });
+}
+
+async function sendLoginOptions(chatId, user) {
+  const loginToken = crypto.randomBytes(24).toString("base64url");
+  const database = await readDatabase();
+  database.loginTokens[loginToken] = { user, expiresAt: Date.now() + 5 * 60 * 1000 };
+  for (const [key, value] of Object.entries(database.loginTokens)) {
+    if (!value || value.expiresAt < Date.now()) delete database.loginTokens[key];
+  }
+  await writeDatabase(database);
+  await sendText(chatId,
+    "🔐 <b>ImtihonPro hisobingizga kirish</b>\n\n" +
+    "Bu havola <b>5 daqiqa</b> amal qiladi. Tugmani bossangiz, brauzerda aynan shu Telegram hisobiga bog'langan doimiy profilingiz ochiladi.\n" +
+    "<i>Hisobingiz, XP va natijalaringiz saqlanib qoladi.</i>",
+    {
+      inline_keyboard: [
+        [{ text: "🌐 Brauzer orqali kirish (5 daq)", url: `${appUrl()}?auth=${encodeURIComponent(loginToken)}` }],
+        [{ text: "📱 Telegram Mini App", web_app: { url: appUrl() } }]
+      ]
+    });
+}
+
+async function handleCallback(callback) {
+  if (!callback || !callback.message || !callback.from || callback.data !== "my_status") return;
+  await telegram("answerCallbackQuery", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ callback_query_id: callback.id })
+  });
+  const database = await readDatabase();
+  const state = database.users[String(callback.from.id)] || {};
+  const stats = state.stats || {};
+  const certificates = Array.isArray(state.certificates) ? state.certificates.length : 0;
+  await sendText(callback.message.chat.id,
+    `📊 <b>Mening holatim</b>\n\n⭐ XP: <b>${Number(stats.xp) || 0}</b>\n` +
+    `✅ Yechilgan testlar: <b>${Number(stats.completedTests) || 0}</b>\n` +
+    `🎓 Sertifikatlar: <b>${certificates}</b>\n\n` +
+    "<i>Yangilangan ma'lumotlar shu Telegram hisobingiz bilan bog'langan.</i>");
 }
 
 module.exports = async function telegramWebhook(req, res) {
@@ -29,63 +81,70 @@ module.exports = async function telegramWebhook(req, res) {
   if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
   const secret = process.env.WEBHOOK_SECRET || "";
   if (!secret || req.headers["x-telegram-bot-api-secret-token"] !== secret) return sendJson(res, 403, { ok: false });
-  const update = getBody(req);
-  const message = update.message;
-  if (!message || !message.from || !message.chat) return sendJson(res, 200, { ok: true });
 
-  const text = String(message.text || "").trim();
-  const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
-  const user = {
-    id: message.from.id,
-    first_name: message.from.first_name || "",
-    last_name: message.from.last_name || "",
-    username: message.from.username || ""
-  };
+  const update = getBody(req);
   try {
-    const database = await readDatabase();
-    database.botUsers = database.botUsers || {};
-    database.botUsers[String(user.id)] = {
-      name: [user.first_name, user.last_name].filter(Boolean).join(" "),
-      username: user.username
+    if (update.callback_query) {
+      await handleCallback(update.callback_query);
+      return sendJson(res, 200, { ok: true });
+    }
+
+    const message = update.message;
+    if (!message || !message.from || !message.chat) return sendJson(res, 200, { ok: true });
+    const text = String(message.text || "").trim();
+    const command = text.split(/\s+/, 1)[0].split("@")[0].toLowerCase();
+    const args = text.split(/\s+/).slice(1);
+    const user = {
+      id: Number(message.from.id),
+      first_name: message.from.first_name || "",
+      last_name: message.from.last_name || "",
+      username: message.from.username || ""
     };
-    if (command === "/start" && text.split(/\s+/)[1] === "login") {
-      const loginToken = crypto.randomBytes(24).toString("base64url");
-      database.loginTokens[loginToken] = { user, expiresAt: Date.now() + 5 * 60 * 1000 };
-      for (const [key, value] of Object.entries(database.loginTokens)) {
-        if (value.expiresAt < Date.now()) delete database.loginTokens[key];
-      }
-      await writeDatabase(database);
-      await sendText(message.chat.id, "Brauzer orqali kirish havolasi 5 daqiqa davomida amal qiladi.", {
-        inline_keyboard: [
-          [{ text: "Brauzer orqali kirish", url: `${appUrl()}?tg_auth=${encodeURIComponent(loginToken)}` }],
-          [{ text: "Telegram Mini App", web_app: { url: appUrl() } }]
-        ]
-      });
+
+    if (command === "/start" && (args[0] === "login" || args[0] && args[0].startsWith("auth_"))) {
+      await sendLoginOptions(message.chat.id, user);
     } else if (command === "/start") {
-      await writeDatabase(database);
-      const startParam = text.split(/\s+/)[1] || "";
-      const url = launchUrl(startParam);
-      await sendText(message.chat.id, "ImtihonPro'ga xush kelibsiz. Ilovani Telegram orqali oching.", {
-        inline_keyboard: [[{ text: "Ilovani ochish", web_app: { url } }]]
-      });
+      const startParam = args[0] || "";
+      const name = escapeHtml([user.first_name, user.last_name].filter(Boolean).join(" "));
+      await sendText(message.chat.id,
+        `👋 <b>${name ? `${name}, ` : ""}ImtihonProX'ga xush kelibsiz!</b>\n\n` +
+        "📚 9 ta fan bo'yicha testlar\n🤖 AI va bepul testlar\n🎓 QR-sertifikatlar\n💙 <b>100% bepul</b>\n\n" +
+        "<i>O'qishni boshlash yoki saqlangan natijalaringizni ko'rish uchun tanlang.</i>",
+        {
+          inline_keyboard: [
+            [{ text: "🚀 Ilovani ochish", web_app: { url: launchUrl(startParam) } }],
+            [{ text: "📊 Mening holatim", callback_data: "my_status" }]
+          ]
+        });
     } else if (command === "/admin" && isAdminId(user.id)) {
-      await writeDatabase(database);
-      await sendText(message.chat.id, "Admin hisobingiz tasdiqlandi.", {
-        inline_keyboard: [[{ text: "Boshqaruvni ochish", web_app: { url: appUrl("admin.html") } }]]
-      });
+      const token = signToken({ id: String(user.id), admin: true, exp: Math.floor(Date.now() / 1000) + 3600 });
+      await sendText(message.chat.id,
+        "🛡️ <b>ImtihonPro Admin Dashboard</b>\n\n" +
+        "✅ Administrator hisobingiz tasdiqlandi.\n" +
+        "<i>Boshqaruv panelini ochish uchun quyidagi tugmani bosing.</i>",
+        {
+          inline_keyboard: [[{
+            text: "🛡️ Admin Panelni ochish",
+            web_app: { url: `${appUrl("admin.html")}?admin_token=${encodeURIComponent(token)}` }
+          }]]
+        });
     } else if (command === "/admin") {
-      await writeDatabase(database);
-      await sendText(message.chat.id, "Admin paneli faqat administratorlar uchun mavjud.");
+      await sendText(message.chat.id,
+        "⛔ <b>Kirish mumkin emas</b>\n\nAdmin paneli faqat tasdiqlangan administratorlar uchun.");
+    } else if (command === "/help") {
+      await sendText(message.chat.id,
+        "ℹ️ <b>ImtihonPro yordam</b>\n\n" +
+        "1️⃣ <code>/start</code> — ilovani ochish va holatingizni ko'rish\n" +
+        "2️⃣ <code>/start login</code> — brauzer orqali 5 daqiqalik xavfsiz kirish\n" +
+        "3️⃣ <code>/admin</code> — administratorlar uchun boshqaruv paneli\n\n" +
+        "<i>Hisob Telegram ID raqamingizga bog'langan.</i>");
     } else if (command === "/backup" && isAdminId(user.id)) {
-      await writeDatabase(database);
       const backup = await createBackup();
-      await sendText(message.chat.id, `Zaxira nusxa saqlandi: ${backup.createdAt}`);
-    } else {
-      await writeDatabase(database);
+      await sendText(message.chat.id, `💾 <b>Zaxira nusxa saqlandi</b>\n\n<code>${escapeHtml(backup.createdAt)}</code>`);
     }
     return sendJson(res, 200, { ok: true });
   } catch (error) {
     console.error("Telegram webhook failed:", error.message);
-    return sendJson(res, 503, { ok: false });
+    return sendJson(res, 200, { ok: false });
   }
 };

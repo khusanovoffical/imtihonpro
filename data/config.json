@@ -1,6 +1,6 @@
 {
   "botUsername": "imtihonproXbot",
-  "apiBaseUrl": ".",
+  "apiBaseUrl": "https://imtihonpro-omega.vercel.app",
   "maintenanceMode": false,
   "banners": [
     {

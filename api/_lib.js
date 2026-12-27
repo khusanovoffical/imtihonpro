@@ -5,6 +5,17 @@ const path = require("path");
 const EMPTY_DB = { users: {}, config: {}, loginTokens: {}, backups: [], reports: [], antiCheatEvents: [], duels: {} };
 const BOT_TOKEN = process.env.BOT_TOKEN || "";
 const STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || "";
+const TELEGRAM_TIMEOUT_MS = 8000;
+const STORAGE_METADATA_TTL_MS = 1000;
+let storageMetadata = null;
+let cachedStaticConfig = null;
+let staticConfigExpiresAt = 0;
+
+function webAppBaseUrl() {
+  const base = (process.env.WEBAPP_URL || "https://khusanovoffical.github.io/imtihonpro").replace(/\/+$/, "");
+  if (!/^https:\/\//i.test(base)) throw new Error("WEBAPP_URL must be an HTTPS URL");
+  return base;
+}
 
 function sendJson(res, status, value) {
   res.status(status).setHeader("Content-Type", "application/json; charset=utf-8");
@@ -88,17 +99,35 @@ function authenticateRequest(req) {
 
 async function telegram(method, payload) {
   if (!BOT_TOKEN) throw new Error("BOT_TOKEN is not configured");
-  const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, payload);
-  const result = await response.json();
-  if (!response.ok || !result.ok) throw new Error(`Telegram ${method} failed: ${result.description || response.status}`);
-  return result.result;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, { ...payload, signal: controller.signal });
+    const result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(`Telegram ${method} failed: ${result.description || response.status}`);
+    return result.result;
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error(`Telegram ${method} timed out`);
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function downloadFile(fileId) {
   const file = await telegram("getFile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file_id: fileId }) });
-  const response = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.file_path}`);
-  if (!response.ok) throw new Error(`Telegram file download failed: ${response.status}`);
-  return response.json();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);
+  try {
+    const response = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.file_path}`, { signal: controller.signal });
+    if (!response.ok) throw new Error(`Telegram file download failed: ${response.status}`);
+    return await response.json();
+  } catch (error) {
+    if (error.name === "AbortError") throw new Error("Telegram file download timed out");
+    throw error;
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function uploadDocument(document, caption) {
@@ -110,10 +139,23 @@ async function uploadDocument(document, caption) {
   return telegram("sendDocument", { method: "POST", body: form });
 }
 
-async function readDatabase() {
+async function getStorageMetadata(force = false) {
   if (!STORAGE_CHAT_ID) throw new Error("STORAGE_CHAT_ID is not configured");
-  const chat = await telegram("getChat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: STORAGE_CHAT_ID }) });
-  const pinned = chat.pinned_message;
+  if (!force && storageMetadata && storageMetadata.expiresAt > Date.now()) return storageMetadata;
+  const chat = await telegram("getChat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: STORAGE_CHAT_ID })
+  });
+  storageMetadata = {
+    expiresAt: Date.now() + STORAGE_METADATA_TTL_MS,
+    pinnedMessage: chat.pinned_message || null
+  };
+  return storageMetadata;
+}
+
+async function readDatabase() {
+  const { pinnedMessage: pinned } = await getStorageMetadata();
   if (!pinned || !pinned.document) return JSON.parse(JSON.stringify(EMPTY_DB));
   const saved = await downloadFile(pinned.document.file_id);
   return {
@@ -131,14 +173,15 @@ async function readDatabase() {
 
 async function writeDatabase(database) {
   if (!STORAGE_CHAT_ID) throw new Error("STORAGE_CHAT_ID is not configured");
-  const chat = await telegram("getChat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: STORAGE_CHAT_ID }) });
-  const previous = chat.pinned_message && chat.pinned_message.message_id;
+  const { pinnedMessage: previousMessage } = await getStorageMetadata(true);
+  const previous = previousMessage && previousMessage.message_id;
   const message = await uploadDocument(database, "imtihonpro:active-json");
   await telegram("pinChatMessage", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ chat_id: STORAGE_CHAT_ID, message_id: message.message_id, disable_notification: true })
   });
+  storageMetadata = { expiresAt: Date.now() + STORAGE_METADATA_TTL_MS, pinnedMessage: message };
   if (previous && previous !== message.message_id) {
     try {
       await telegram("unpinChatMessage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: STORAGE_CHAT_ID, message_id: previous }) });
@@ -158,16 +201,21 @@ async function requireAdmin(req, res) {
 }
 
 function staticConfig() {
+  if (cachedStaticConfig && staticConfigExpiresAt > Date.now()) return cachedStaticConfig;
   try {
-    return JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "config.json"), "utf8"));
+    cachedStaticConfig = JSON.parse(fs.readFileSync(path.join(process.cwd(), "data", "config.json"), "utf8"));
+    staticConfigExpiresAt = Date.now() + 30000;
+    return cachedStaticConfig;
   } catch (error) {
     console.error("Could not read data/config.json:", error.message);
-    return {};
+    cachedStaticConfig = {};
+    staticConfigExpiresAt = Date.now() + 30000;
+    return cachedStaticConfig;
   }
 }
 
 module.exports = {
   EMPTY_DB, sendJson, getBody, verifyTelegramInitData, signToken, verifyToken,
   bearerToken, isAdminId, authenticateRequest, telegram, readDatabase,
-  writeDatabase, uploadDocument, downloadFile, requireAdmin, staticConfig
+  writeDatabase, uploadDocument, downloadFile, requireAdmin, staticConfig, webAppBaseUrl
 };
