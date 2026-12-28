@@ -180,14 +180,6 @@ async function adminPanel(chatId, page = "root") {
 
 async function privateCommand(message, command, args, user) {
   const chatId = message.chat.id;
-  const database = await readDatabase();
-  const state = ensureUser(database, user);
-  const userId = String(user.id);
-  await writeDatabase(database);
-
-  if (state.banned && command !== "/help") {
-    return send(chatId, "⛔ Hisobingiz vaqtincha cheklangan. Administratorlarga murojaat qiling.");
-  }
   if (command === "/start") {
     const startArg = args[0] || "";
     if (startArg === "login" || startArg.startsWith("auth_")) {
@@ -199,15 +191,49 @@ async function privateCommand(message, command, args, user) {
         inline([[{ text: "🎮 Duelni ochish", web_app: { url: `${webAppBaseUrl()}?duel=${encodeURIComponent(startArg.slice(5))}` } }]]));
       return true;
     }
-    const appUrl = new URL(webAppBaseUrl());
-    if (startArg.startsWith("ref_")) appUrl.searchParams.set("ref", startArg.slice(4));
-    else if (startArg.startsWith("verify_")) appUrl.searchParams.set("verify", startArg.slice(7));
+    const target = new URL(webAppBaseUrl());
+    if (startArg.startsWith("ref_")) target.searchParams.set("ref", startArg.slice(4));
+    else if (startArg.startsWith("verify_")) target.searchParams.set("verify", startArg.slice(7));
+    const name = escapeHtml([user.first_name, user.last_name].filter(Boolean).join(" "));
     return send(chatId,
-      `👋 <b>${escapeHtml(state.profile.name)}, ImtihonProX'ga xush kelibsiz!</b>\n\n` +
+      `👋 <b>${name ? `${name}, ` : ""}ImtihonProX'ga xush kelibsiz!</b>\n\n` +
       "📚 9 fan · 🎓 QR sertifikat · ⚔️ 10 kishilik duel · 📈 reyting\n\n" +
       "<i>Buyruqlar: /login /profile /stats /top /certs /ref /duel /daily /settings /help /feedback</i>",
-      inline([[{ text: "🚀 Mini App'ni ochish", web_app: { url: appUrl.toString() } }],
-        [{ text: "📊 Profilim", callback_data: "stu:profile" }]]));
+      inline([[{ text: "🚀 Mini App'ni ochish", web_app: { url: target.toString() } },
+        { text: "📊 Mening holatim", callback_data: "my_status" }]]));
+  }
+  if (command === "/help") {
+    return send(chatId,
+      "ℹ️ <b>ImtihonPro bot buyruqlari</b>\n" +
+      "<code>/start</code> — Mini App\n<code>/login</code> — bir martalik kod\n" +
+      "<code>/profile</code> — profil\n<code>/stats</code> — natijalar\n<code>/top</code> — reyting\n" +
+      "<code>/certs</code> — sertifikatlar\n<code>/ref</code> — taklif havolasi\n<code>/duel</code> — 10 kishilik duel\n" +
+      "<code>/daily</code> — kunlik savol\n<code>/settings</code> — sinf, til, eslatma\n<code>/feedback</code> — fikr yuborish");
+  }
+  if (command === "/admin") {
+    let allowed = isAdminId(user.id);
+    if (!allowed) {
+      const database = await readDatabase(true);
+      allowed = isAdminId(user.id, database.adminIds);
+    }
+    if (!allowed) return send(chatId, "⛔ Admin paneli faqat tasdiqlangan administratorlar uchun.");
+    const entryCode = signToken({
+      id: String(user.id), admin: true, adminEntry: true,
+      exp: Math.floor(Date.now() / 1000) + 5 * 60
+    });
+    const adminUrl = new URL(`${webAppBaseUrl()}/admin.html`);
+    adminUrl.searchParams.set("admin_token", entryCode);
+    return send(chatId, "🛡️ <b>ImtihonPro Admin</b>\nDavom etish uchun admin PIN kodingizni kiriting.",
+      inline([[{ text: "🔐 Admin panelini ochish", url: adminUrl.toString() }]]));
+  }
+
+  const database = await readDatabase();
+  const state = ensureUser(database, user);
+  const userId = String(user.id);
+  await writeDatabase(database);
+
+  if (state.banned && command !== "/help") {
+    return send(chatId, "⛔ Hisobingiz vaqtincha cheklangan. Administratorlarga murojaat qiling.");
   }
   if (command === "/profile") {
     const lang = { uz: "O'zbek", ru: "Русский", en: "English" }[state.profile.language] || "O'zbek";
@@ -266,12 +292,6 @@ async function privateCommand(message, command, args, user) {
     return send(chatId, "✅ Hikoyangiz moderatorlar ko'rib chiqishi uchun yuborildi.");
   }
   if (command === "/login") return loginOptions(chatId, user);
-  if (command === "/help") return send(chatId,
-    "ℹ️ <b>ImtihonPro bot buyruqlari</b>\n" +
-    "<code>/start</code> — Mini App\n<code>/login</code> — bir martalik kod\n" +
-    "<code>/profile</code> — profil\n<code>/stats</code> — natijalar\n<code>/top</code> — reyting\n" +
-    "<code>/certs</code> — sertifikatlar\n<code>/ref</code> — taklif havolasi\n<code>/duel</code> — 10 kishilik duel\n" +
-    "<code>/daily</code> — kunlik savol\n<code>/settings</code> — sinf, til, eslatma\n<code>/feedback</code> — fikr yuborish\n<code>/story</code> — hikoya yuborish");
   return false;
 }
 
@@ -970,7 +990,7 @@ async function handleWebhookMessage(message, command, args, user) {
     }
     return false;
   }
-  if (command === "/admin") return adminCommand(message, args, user);
+  if (command === "/admin" && args.length) return adminCommand(message, args, user);
   return privateCommand(message, command, args, user);
 }
 

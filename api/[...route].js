@@ -7,6 +7,7 @@ const routes = {
   "ad/view": require("./_ad-view"),
   "admin-generate": require("./_admin-generate"),
   "admin-import": require("./_admin-import"),
+  "admin-pin": require("./_admin-pin"),
   "admin-restore": require("./_admin-restore"),
   "admin-ui": require("./_admin-ui"),
   anticheat: require("./_anticheat"),

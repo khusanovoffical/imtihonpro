@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 
 const EMPTY_DB = {
-  users: {}, config: {}, loginTokens: {}, loginAttempts: {}, adminLoginTokens: {}, aiKeys: {},
+  users: {}, config: {}, loginTokens: {}, loginAttempts: {}, adminLoginTokens: {}, adminPinAttempts: {}, aiKeys: {},
   questionOverrides: {}, deletedQuestions: [], backups: [], reports: [],
   antiCheatEvents: [], duels: {}, adminIds: [], xpLogs: [], events: [],
   adViews: {}, broadcasts: [], groupGames: {}, dailyChallenges: {}, stories: []
@@ -11,8 +11,11 @@ const EMPTY_DB = {
 const BOT_TOKEN = process.env.BOT_TOKEN || "";
 const STORAGE_CHAT_ID = process.env.STORAGE_CHAT_ID || "";
 const TELEGRAM_TIMEOUT_MS = 8000;
-const STORAGE_METADATA_TTL_MS = 1000;
+const STORAGE_METADATA_TTL_MS = 60000;
 let storageMetadata = null;
+let cachedDatabase = null;
+let cachedDatabaseExpiresAt = 0;
+let databaseReadPromise = null;
 let cachedStaticConfig = null;
 let staticConfigExpiresAt = 0;
 let loginTokenQueue = Promise.resolve();
@@ -94,7 +97,7 @@ async function issueLoginCode(user) {
   const telegramId = Number(user && user.id);
   if (!Number.isSafeInteger(telegramId) || telegramId <= 0) throw new Error("Invalid Telegram user ID");
   return withLoginTokenLock(async () => {
-    const database = await readDatabase();
+    const database = await readDatabase(true);
     database.loginTokens = database.loginTokens || {};
     database.users = database.users || {};
     const now = Date.now();
@@ -172,35 +175,74 @@ function authenticateRequest(req) {
 
 async function telegram(method, payload) {
   if (!BOT_TOKEN) throw new Error("BOT_TOKEN is not configured");
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);
-  try {
-    const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, { ...payload, signal: controller.signal });
-    const result = await response.json();
-    if (!response.ok || !result.ok) throw new Error(`Telegram ${method} failed: ${result.description || response.status}`);
-    return result.result;
-  } catch (error) {
-    if (error.name === "AbortError") throw new Error(`Telegram ${method} timed out`);
-    throw error;
-  } finally {
-    clearTimeout(timeout);
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);
+    try {
+      const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/${method}`, { ...payload, signal: controller.signal });
+      if (response.status >= 500) {
+        lastError = new Error(`Telegram ${method} failed: ${response.status}`);
+        if (attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          continue;
+        }
+        throw lastError;
+      }
+      const result = await response.json();
+      if (response.ok && result.ok) return result.result;
+      const status = Number(result.error_code) || response.status;
+      lastError = new Error(`Telegram ${method} failed: ${result.description || response.status}`);
+      if (attempt === 0 && status >= 500) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        continue;
+      }
+      throw lastError;
+    } catch (error) {
+      if (error.name === "AbortError") lastError = new Error(`Telegram ${method} timed out`);
+      else if (!lastError || error !== lastError) lastError = error;
+      const retryable = error.name === "AbortError" || /fetch failed|network|ECONNRESET|ETIMEDOUT/i.test(error.message || "");
+      if (attempt === 0 && retryable) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        continue;
+      }
+      throw lastError;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
+  throw lastError || new Error(`Telegram ${method} failed`);
 }
 
 async function downloadFile(fileId) {
   const file = await telegram("getFile", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ file_id: fileId }) });
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);
-  try {
-    const response = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.file_path}`, { signal: controller.signal });
-    if (!response.ok) throw new Error(`Telegram file download failed: ${response.status}`);
-    return await response.json();
-  } catch (error) {
-    if (error.name === "AbortError") throw new Error("Telegram file download timed out");
-    throw error;
-  } finally {
-    clearTimeout(timeout);
+  let lastError;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), TELEGRAM_TIMEOUT_MS);
+    try {
+      const response = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${file.file_path}`, { signal: controller.signal });
+      if (response.ok) return await response.json();
+      lastError = new Error(`Telegram file download failed: ${response.status}`);
+      if (attempt === 0 && response.status >= 500) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        continue;
+      }
+      throw lastError;
+    } catch (error) {
+      if (error.name === "AbortError") lastError = new Error("Telegram file download timed out");
+      else if (!lastError || error !== lastError) lastError = error;
+      const retryable = error.name === "AbortError" || /fetch failed|network|ECONNRESET|ETIMEDOUT/i.test(error.message || "");
+      if (attempt === 0 && retryable) {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        continue;
+      }
+      throw lastError;
+    } finally {
+      clearTimeout(timeout);
+    }
   }
+  throw lastError || new Error("Telegram file download failed");
 }
 
 async function uploadDocument(document, caption) {
@@ -227,39 +269,58 @@ async function getStorageMetadata(force = false) {
   return storageMetadata;
 }
 
-async function readDatabase() {
-  const { pinnedMessage: pinned } = await getStorageMetadata();
-  if (!pinned || !pinned.document) return JSON.parse(JSON.stringify(EMPTY_DB));
-  const saved = await downloadFile(pinned.document.file_id);
-  return {
-    ...JSON.parse(JSON.stringify(EMPTY_DB)),
-    ...saved,
-    users: saved.users || {},
-    config: saved.config || {},
-    loginTokens: saved.loginTokens || {},
-    loginAttempts: saved.loginAttempts || {},
-    adminLoginTokens: saved.adminLoginTokens || {},
-    aiKeys: saved.aiKeys || {},
-    questionOverrides: saved.questionOverrides || {},
-    deletedQuestions: saved.deletedQuestions || [],
-    backups: saved.backups || [],
-    reports: saved.reports || [],
-    antiCheatEvents: saved.antiCheatEvents || [],
-    duels: saved.duels || {},
-    adminIds: saved.adminIds || [],
-    xpLogs: saved.xpLogs || [],
-    events: saved.events || [],
-    adViews: saved.adViews || {},
-    broadcasts: saved.broadcasts || [],
-    groupGames: saved.groupGames || {},
-    dailyChallenges: saved.dailyChallenges || {},
-    stories: saved.stories || []
-  };
+async function readDatabase(force = false) {
+  const clone = (value) => JSON.parse(JSON.stringify(value));
+  if (!force && cachedDatabase && cachedDatabaseExpiresAt > Date.now()) return clone(cachedDatabase);
+  if (force && databaseReadPromise) {
+    try { await databaseReadPromise; } catch {}
+  }
+  if (!databaseReadPromise) {
+    databaseReadPromise = (async () => {
+      const { pinnedMessage: pinned } = await getStorageMetadata(force);
+      if (!pinned || !pinned.document) return clone(EMPTY_DB);
+      const saved = await downloadFile(pinned.document.file_id);
+      return {
+        ...clone(EMPTY_DB),
+        ...saved,
+        users: saved.users || {},
+        config: saved.config || {},
+        loginTokens: saved.loginTokens || {},
+        loginAttempts: saved.loginAttempts || {},
+        adminLoginTokens: saved.adminLoginTokens || {},
+        adminPinAttempts: saved.adminPinAttempts || {},
+        aiKeys: saved.aiKeys || {},
+        questionOverrides: saved.questionOverrides || {},
+        deletedQuestions: saved.deletedQuestions || [],
+        backups: saved.backups || [],
+        reports: saved.reports || [],
+        antiCheatEvents: saved.antiCheatEvents || [],
+        duels: saved.duels || {},
+        adminIds: saved.adminIds || [],
+        xpLogs: saved.xpLogs || [],
+        events: saved.events || [],
+        adViews: saved.adViews || {},
+        broadcasts: saved.broadcasts || [],
+        groupGames: saved.groupGames || {},
+        dailyChallenges: saved.dailyChallenges || {},
+        stories: saved.stories || []
+      };
+    })();
+  }
+  const pendingRead = databaseReadPromise;
+  try {
+    const database = await pendingRead;
+    cachedDatabase = database;
+    cachedDatabaseExpiresAt = Date.now() + STORAGE_METADATA_TTL_MS;
+    return clone(database);
+  } finally {
+    if (databaseReadPromise === pendingRead) databaseReadPromise = null;
+  }
 }
 
 async function writeDatabase(database) {
   if (!STORAGE_CHAT_ID) throw new Error("STORAGE_CHAT_ID is not configured");
-  const { pinnedMessage: previousMessage } = await getStorageMetadata(true);
+  const { pinnedMessage: previousMessage } = await getStorageMetadata();
   const previous = previousMessage && previousMessage.message_id;
   const message = await uploadDocument(database, "imtihonpro:active-json");
   await telegram("pinChatMessage", {
@@ -268,6 +329,8 @@ async function writeDatabase(database) {
     body: JSON.stringify({ chat_id: STORAGE_CHAT_ID, message_id: message.message_id, disable_notification: true })
   });
   storageMetadata = { expiresAt: Date.now() + STORAGE_METADATA_TTL_MS, pinnedMessage: message };
+  cachedDatabase = JSON.parse(JSON.stringify(database));
+  cachedDatabaseExpiresAt = Date.now() + STORAGE_METADATA_TTL_MS;
   if (previous && previous !== message.message_id) {
     try {
       await telegram("unpinChatMessage", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chat_id: STORAGE_CHAT_ID, message_id: previous }) });
@@ -278,20 +341,18 @@ async function writeDatabase(database) {
 }
 
 async function requireAdmin(req, res) {
-  const identity = authenticateRequest(req);
   const token = verifyToken(bearerToken(req));
-  const telegramUser = verifyTelegramInitData(req.headers["x-telegram-init-data"] || "");
-  if (!identity || !(token && token.admin || telegramUser)) {
+  if (!token || !token.admin || token.pinVerified !== true || !token.id) {
     sendJson(res, 403, { ok: false });
     return null;
   }
   try {
     const database = await readDatabase();
-    if (!isAdminId(identity.id, database.adminIds)) {
+    if (!isAdminId(token.id, database.adminIds)) {
       sendJson(res, 403, { ok: false });
       return null;
     }
-    return identity;
+    return { id: String(token.id), admin: true };
   } catch (error) {
     console.error("Could not verify admin membership:", error.message);
     sendJson(res, 503, { ok: false, error: "Admin authorization unavailable" });

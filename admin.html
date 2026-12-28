@@ -7,11 +7,25 @@
   <title>ImtihonPro Admin</title>
   <style>
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; box-sizing: border-box; background: #f8fafc; color: #334155; font: 16px/1.5 system-ui, sans-serif; text-align: center; }
-    main { max-width: 420px; }
+    main { width: min(100%, 420px); padding: 32px; border: 1px solid #e2e8f0; border-radius: 20px; background: #fff; box-shadow: 0 18px 50px #0f172a12; box-sizing: border-box; }
+    .pin-input { width: 100%; box-sizing: border-box; margin: 12px 0; padding: 14px; border: 1px solid #cbd5e1; border-radius: 12px; font: 700 24px/1.2 system-ui,sans-serif; letter-spacing: .55em; text-align: center; }
+    .pin-button { width: 100%; padding: 13px; border: 0; border-radius: 12px; background: #2563eb; color: #fff; font: 700 15px system-ui,sans-serif; cursor: pointer; }
+    .pin-error { min-height: 24px; color: #b91c1c; }
+    .pin-form.shake { animation: pin-shake .35s ease-in-out; }
+    @keyframes pin-shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
   </style>
 </head>
 <body>
-  <main><h1>🔒 Boshqaruv paneli</h1><p>Administrator sifatida tasdiqlangan Telegram hisobingiz bilan kiring.</p></main>
+  <main>
+    <h1>🔒 Admin paneli</h1>
+    <p id="admin-status">Administrator tekshiruvi...</p>
+    <form id="admin-pin-form" class="pin-form" hidden>
+      <label for="admin-pin">4 xonali admin PIN kod</label>
+      <input id="admin-pin" class="pin-input" type="password" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code" aria-label="4 xonali PIN" />
+      <button class="pin-button" type="submit">Tasdiqlash</button>
+      <p id="admin-pin-error" class="pin-error" aria-live="polite"></p>
+    </form>
+  </main>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <script>
     (async function () {
@@ -40,42 +54,96 @@
           }
           return apiFetch(input, options);
         };
+        const status = document.getElementById("admin-status");
+        const form = document.getElementById("admin-pin-form");
+        const pinInput = document.getElementById("admin-pin");
+        const error = document.getElementById("admin-pin-error");
         const initData = window.Telegram?.WebApp?.initData || "";
-        let token = sessionStorage.getItem("ip_admin_token") || "";
-        const authorize = async (code = "") => {
+        const savedToken = sessionStorage.getItem("ip_admin_token") || "";
+        sessionStorage.removeItem("ip_admin_token");
+        const authorize = async (credentials, bearer = "") => {
           const auth = await fetch(new URL("/api/admin-auth", apiBase), {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(code ? { code } : { initData })
+            headers: { "Content-Type": "application/json", ...(bearer ? { Authorization: "Bearer " + bearer } : {}) },
+            body: JSON.stringify(credentials)
           });
-          if (!auth.ok) return "";
+          if (auth.status !== 200) return "";
           const result = await auth.json();
-          return result.token || "";
+          return result.ok === true && typeof result.token === "string" ? result.token : "";
         };
+        let adminToken = "";
         if (adminCode) {
-          token = await authorize(adminCode);
-          if (!token) return;
-          sessionStorage.setItem("ip_admin_token", token);
+          adminToken = await authorize({ code: adminCode });
+        } else if (initData) {
+          adminToken = await authorize({ initData });
+        } else if (savedToken) {
+          adminToken = await authorize({}, savedToken);
         }
-        if (!token && initData) {
-          token = await authorize();
-          if (!token) return;
-          sessionStorage.setItem("ip_admin_token", token);
+        if (!adminToken) {
+          status.textContent = "Admin sifatida tasdiqlangan Telegram hisobingiz bilan kiring.";
+          return;
         }
-        if (!token) return;
-        let page = await fetch(new URL("/api/admin-ui", apiBase), { headers: { Authorization: "Bearer " + token } });
-        if (!page.ok) {
-          sessionStorage.removeItem("ip_admin_token");
-          token = initData ? await authorize() : "";
-          if (!token) return;
-          sessionStorage.setItem("ip_admin_token", token);
-          page = await fetch(new URL("/api/admin-ui", apiBase), { headers: { Authorization: "Bearer " + token } });
-          if (!page.ok) return;
-        }
-        document.open();
-        document.write(await page.text());
-        document.close();
+
+        status.textContent = "Admin PIN kodini kiriting.";
+        form.hidden = false;
+        pinInput.addEventListener("input", () => { pinInput.value = pinInput.value.replace(/\D/g, "").slice(0, 4); });
+        pinInput.focus();
+        form.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          if (form.dataset.submitting === "true") return;
+          const pin = pinInput.value;
+          if (!/^\d{4}$/.test(pin)) {
+            error.textContent = "PIN kod noto'g'ri";
+            pinInput.value = "";
+            form.classList.remove("shake");
+            void form.offsetWidth;
+            form.classList.add("shake");
+            pinInput.focus();
+            return;
+          }
+          form.dataset.submitting = "true";
+          try {
+            const response = await fetch(new URL("/api/admin-pin", apiBase), {
+              method: "POST",
+              headers: { "Content-Type": "application/json", Authorization: "Bearer " + adminToken },
+              body: JSON.stringify({ pin })
+            });
+            const result = response.status === 200 ? await response.json() : {};
+            pinInput.value = "";
+            if (response.status !== 200 || result.ok !== true || typeof result.sessionToken !== "string" || !result.sessionToken) {
+              error.textContent = response.status === 429
+                ? "PIN kod noto'g'ri. 10 daqiqadan so'ng qayta urinib ko'ring."
+                : response.status === 401 ? "PIN kod noto'g'ri" : "PIN tekshiruv xizmati vaqtincha ishlamayapti.";
+              form.classList.remove("shake");
+              void form.offsetWidth;
+              form.classList.add("shake");
+              pinInput.focus();
+              return;
+            }
+
+            const verifiedToken = result.sessionToken;
+            sessionStorage.setItem("ip_admin_token", verifiedToken);
+            const page = await fetch(new URL("/api/admin-ui", apiBase), {
+              headers: { Authorization: "Bearer " + verifiedToken }
+            });
+            if (page.status !== 200) {
+              sessionStorage.removeItem("ip_admin_token");
+              error.textContent = "Admin paneli ochilmadi. PIN kodni qayta kiriting.";
+              return;
+            }
+            document.open();
+            document.write(await page.text());
+            document.close();
+          } catch (pinError) {
+            pinInput.value = "";
+            error.textContent = "PIN tekshiruv xizmati bilan bog'lanib bo'lmadi.";
+            console.error("Admin PIN verification failed:", pinError);
+          } finally {
+            form.dataset.submitting = "false";
+          }
+        });
       } catch (error) {
+        document.getElementById("admin-status").textContent = "Admin tekshiruvi bajarilmadi. Qayta urinib ko'ring.";
         console.error("Protected page could not be loaded:", error);
       }
     })();

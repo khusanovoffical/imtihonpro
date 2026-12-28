@@ -43,7 +43,7 @@ module.exports = async function exchangeLoginToken(req, res) {
   const clientAttemptKey = attemptKey(requestIp(req));
   try {
     const result = await withLoginTokenLock(async () => {
-      const database = await readDatabase();
+      const database = await readDatabase(true);
       database.loginTokens = database.loginTokens || {};
       database.loginAttempts = database.loginAttempts || {};
       const now = Date.now();

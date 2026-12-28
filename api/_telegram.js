@@ -92,7 +92,6 @@ module.exports = async function telegramWebhook(req, res) {
   if (!secret || req.headers["x-telegram-bot-api-secret-token"] !== secret) return sendJson(res, 403, { ok: false });
 
   const update = getBody(req);
-  acknowledgeWebhook(res);
   try {
     if (update.callback_query) {
       if (await botFeatures.handleCallback(update.callback_query)) return acknowledgeWebhook(res);
@@ -111,6 +110,20 @@ module.exports = async function telegramWebhook(req, res) {
       last_name: message.from.last_name || "",
       username: message.from.username || ""
     };
+
+    if (command === "/help") {
+      await sendText(message.chat.id,
+        "ℹ️ <b>ImtihonPro yordam</b>\n\n" +
+        "<code>/start</code> — ilovani ochish\n<code>/login</code> — bir martalik kod\n" +
+        "<code>/profile</code> — profil · <code>/stats</code> — natijalar · <code>/top</code> — reyting\n" +
+        "<code>/certs</code> — sertifikatlar · <code>/ref</code> — taklif havolasi\n" +
+        "<code>/duel</code> — duel · <code>/daily</code> — kunlik savol · <code>/settings</code> — sozlamalar");
+      return acknowledgeWebhook(res);
+    }
+    if (command === "/start" && message.chat.type !== "private" && !message.new_chat_members) {
+      await sendText(message.chat.id, "👋 Guruh Quiz Games botiga xush kelibsiz!\nYangi o'yin: <code>/startgame</code>\nSozlamalar: <code>/groupsettings</code>");
+      return acknowledgeWebhook(res);
+    }
 
     if (message.new_chat_members || message.chat.type !== "private" &&
         ["/startgame", "/groupsettings", "/start"].includes(command)) {
@@ -234,15 +247,6 @@ module.exports = async function telegramWebhook(req, res) {
     return acknowledgeWebhook(res);
   } catch (error) {
     console.error("Telegram webhook failed:", error.message);
-    const failedChatId = update.message && update.message.chat && update.message.chat.id ||
-      update.callback_query && update.callback_query.message && update.callback_query.message.chat.id;
-    if (failedChatId) {
-      try {
-        await sendText(failedChatId, "⚠️ Buyruqni bajarishda xatolik yuz berdi. Birozdan so'ng qayta urinib ko'ring.");
-      } catch (notificationError) {
-        console.error("Could not notify Telegram chat about webhook failure:", notificationError.message);
-      }
-    }
     return acknowledgeWebhook(res, { ok: false });
   }
 };
