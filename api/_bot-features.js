@@ -2,7 +2,7 @@ const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 const {
-  telegram, readDatabase, writeDatabase, isAdminId, webAppBaseUrl, signToken
+  telegram, readDatabase, writeDatabase, isAdminId, webAppBaseUrl, signToken, issueLoginCode
 } = require("./_lib");
 const { createBackup } = require("./_backup");
 const { processQueue: processBroadcastQueue } = require("./_broadcast");
@@ -276,16 +276,7 @@ async function privateCommand(message, command, args, user) {
 }
 
 async function loginOptions(chatId, user) {
-  const cryptoLib = require("crypto");
-  const { hashOneTimeCode } = require("./_lib");
-  const database = await readDatabase();
-  database.loginTokens = database.loginTokens || {};
-  const now = Date.now();
-  for (const [key, token] of Object.entries(database.loginTokens)) if (!token || token.expiresAt < now) delete database.loginTokens[key];
-  let code;
-  do { code = String(cryptoLib.randomInt(10000, 100000)); } while (database.loginTokens[hashOneTimeCode(code)]);
-  database.loginTokens[hashOneTimeCode(code)] = { user, expiresAt: now + 600000 };
-  await writeDatabase(database);
+  const code = await issueLoginCode(user);
   const text = `🔐 <b>Kirish kodingiz</b>: <code>${code}</code>\n10 daqiqa amal qiladi.`;
   try {
     await send(chatId, text, inline([

@@ -265,6 +265,12 @@ h1, h2, h3, .font-display {
 .login-code-actions { display: flex; gap: 8px; }
 .login-code-actions .btn { flex: 1; white-space: nowrap; }
 .login-code-error { min-height: 16px; }
+.login-code-form.auth-code-shake { animation: auth-code-shake .36s ease-in-out; }
+@keyframes auth-code-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-5px); }
+  75% { transform: translateX(5px); }
+}
 .landing-subjects { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .landing-subjects span { padding: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); font-weight: 600; }
 .landing-certificate {

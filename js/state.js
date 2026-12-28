@@ -113,6 +113,33 @@
   let state = createZeroState(null);
   let remoteConfig = JSON.parse(JSON.stringify(DEFAULT_CONFIG));
   let remoteLeaderboard = [];
+  const LOGIN_CODE_ERROR = "Kod noto'g'ri yoki muddati tugagan. @imtihonproXbot dan yangi kod oling.";
+
+  function clearBrowserAuthSession() {
+    authSession = { authenticated: false, tgUser: null, initData: "", sessionToken: "" };
+    state = createZeroState(null);
+    try { sessionStorage.removeItem("ip_tg_browser_session"); } catch {}
+    if (syncTimer) clearTimeout(syncTimer);
+  }
+
+  function removeLoginCodeParams(params) {
+    params.delete("auth_code");
+    params.delete("tg_auth");
+    const cleanSearch = params.toString();
+    history.replaceState({}, "", location.pathname + (cleanSearch ? "?" + cleanSearch : ""));
+  }
+
+  function isVerifiedAuthPayload(data) {
+    return Boolean(
+      data &&
+      data.ok === true &&
+      data.user &&
+      Number.isSafeInteger(Number(data.user.id)) &&
+      Number(data.user.id) > 0 &&
+      typeof data.sessionToken === "string" &&
+      data.sessionToken.length > 0
+    );
+  }
 
   function storageKeyFor(userId) {
     return STORAGE_PREFIX + String(userId);
@@ -273,31 +300,42 @@
     }
 
     // Case 1: One-time browser login token issued by /start login in bot
-    if (loginCode && api) {
+    if (loginCode) {
+      clearBrowserAuthSession();
+      if (!api || !/^\d{5}$/.test(loginCode)) {
+        removeLoginCodeParams(params);
+        return { ok: false, reason: "code_failed" };
+      }
       try {
         const res = await fetch(`${api}/api/auth/exchange`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(/^\d{5}$/.test(loginCode) ? { code: loginCode } : { token: loginCode })
+          body: JSON.stringify({ code: loginCode })
         });
-        if (!res.ok) return { ok: false, reason: "verify_failed" };
+        if (res.status !== 200) {
+          removeLoginCodeParams(params);
+          return { ok: false, reason: "code_failed" };
+        }
         const data = await res.json();
-        if (!data.ok || !data.user?.id) return { ok: false, reason: "verify_failed" };
-        authSession = {
+        if (!isVerifiedAuthPayload(data)) {
+          removeLoginCodeParams(params);
+          return { ok: false, reason: "code_failed" };
+        }
+        const verifiedSession = {
           authenticated: true,
           tgUser: data.user,
           initData: "",
-          sessionToken: data.sessionToken || ""
+          sessionToken: data.sessionToken
         };
-        sessionStorage.setItem("ip_tg_browser_session", JSON.stringify(authSession));
-        params.delete("auth_code");
-        params.delete("tg_auth");
-        const cleanSearch = params.toString();
-        history.replaceState({}, "", location.pathname + (cleanSearch ? "?" + cleanSearch : ""));
+        sessionStorage.setItem("ip_tg_browser_session", JSON.stringify(verifiedSession));
+        authSession = verifiedSession;
+        removeLoginCodeParams(params);
         hydrateFromServerUser(data.user, data.serverState);
         return { ok: true };
       } catch {
-        return { ok: false, reason: "verify_failed" };
+        clearBrowserAuthSession();
+        removeLoginCodeParams(params);
+        return { ok: false, reason: "code_failed" };
       }
     }
 
@@ -306,15 +344,21 @@
       const savedSess = sessionStorage.getItem("ip_tg_browser_session");
       if (savedSess) {
         const parsed = JSON.parse(savedSess);
-        if (parsed && parsed.authenticated && parsed.tgUser?.id && parsed.sessionToken) {
-          authSession = parsed;
-          loadUserState(parsed.tgUser);
-          if (await refreshUserFromBackend()) return { ok: true };
+        if (parsed && parsed.authenticated && parsed.tgUser?.id &&
+            typeof parsed.sessionToken === "string" && parsed.sessionToken) {
+          const restored = await refreshUserFromBackend(parsed);
+          if (restored) {
+            authSession = parsed;
+            hydrateFromServerUser(restored.user, restored.serverState);
+            return { ok: true };
+          }
           sessionStorage.removeItem("ip_tg_browser_session");
-          authSession = { authenticated: false, tgUser: null, initData: "", sessionToken: "" };
+          clearBrowserAuthSession();
         }
       }
-    } catch {}
+    } catch {
+      clearBrowserAuthSession();
+    }
 
     // Case 2: Running inside Telegram Mini App with real initData
     const rawInitData = tg?.initData || "";
@@ -331,18 +375,18 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ initData: rawInitData })
         });
-        if (!res.ok) {
+        if (res.status !== 200) {
           return { ok: false, reason: "verify_failed" };
         }
         const data = await res.json();
-        if (!data.ok || !data.user?.id) {
+        if (!isVerifiedAuthPayload(data)) {
           return { ok: false, reason: "verify_failed" };
         }
         authSession = {
           authenticated: true,
           tgUser: data.user,
           initData: rawInitData,
-          sessionToken: data.sessionToken || ""
+          sessionToken: data.sessionToken
         };
         hydrateFromServerUser(data.user, data.serverState);
         return { ok: true };
@@ -351,25 +395,20 @@
       }
     }
 
-    // Pure static GitHub Pages mode (when apiBaseUrl is not set yet):
-    // Still ONLY accepts genuine Telegram WebApp initData + initDataUnsafe.user.id
-    authSession = {
-      authenticated: true,
-      tgUser: unsafeUser,
-      initData: rawInitData,
-      sessionToken: ""
-    };
-    loadUserState(unsafeUser);
-    return { ok: true };
+    return { ok: false, reason: "verify_failed" };
   }
 
   async function exchangeLoginCode(code) {
-    const normalized = String(code || "").trim();
+    const normalized = String(code || "");
     if (!/^\d{5}$/.test(normalized)) {
-      return { ok: false, error: "5 xonali kodni kiriting." };
+      clearBrowserAuthSession();
+      return { ok: false, error: LOGIN_CODE_ERROR };
     }
     const api = getApiBase();
-    if (!api) return { ok: false, error: "Kirish xizmati hozircha mavjud emas." };
+    if (!api) {
+      clearBrowserAuthSession();
+      return { ok: false, error: LOGIN_CODE_ERROR };
+    }
     try {
       const response = await fetch(`${api}/api/auth/exchange`, {
         method: "POST",
@@ -377,21 +416,23 @@
         body: JSON.stringify({ code: normalized })
       });
       const result = await response.json();
-      if (!response.ok || !result.ok || !result.user?.id) {
-        return { ok: false, error: result.error || "Kod noto'g'ri yoki muddati tugagan." };
+      if (response.status !== 200 || !isVerifiedAuthPayload(result)) {
+        clearBrowserAuthSession();
+        return { ok: false, error: LOGIN_CODE_ERROR };
       }
-      authSession = {
+      const verifiedSession = {
         authenticated: true,
         tgUser: result.user,
         initData: "",
-        sessionToken: result.sessionToken || ""
+        sessionToken: result.sessionToken
       };
-      sessionStorage.setItem("ip_tg_browser_session", JSON.stringify(authSession));
+      sessionStorage.setItem("ip_tg_browser_session", JSON.stringify(verifiedSession));
+      authSession = verifiedSession;
       hydrateFromServerUser(result.user, result.serverState);
       return { ok: true };
-    } catch (error) {
-      console.error("Login code exchange failed:", error.message);
-      return { ok: false, error: "Kirish xizmatiga ulanib bo'lmadi." };
+    } catch {
+      clearBrowserAuthSession();
+      return { ok: false, error: LOGIN_CODE_ERROR };
     }
   }
 
@@ -477,21 +518,20 @@
     saveState();
   }
 
-  async function refreshUserFromBackend() {
+  async function refreshUserFromBackend(session = authSession) {
     const api = getApiBase();
-    if (!api || !authSession.authenticated) return;
+    if (!api || !session.authenticated || !session.sessionToken || !session.tgUser?.id) return null;
     try {
-      const headers = {};
-      if (authSession.sessionToken) headers["Authorization"] = `Bearer ${authSession.sessionToken}`;
-      if (authSession.initData) headers["X-Telegram-Init-Data"] = authSession.initData;
+      const headers = { Authorization: `Bearer ${session.sessionToken}` };
       const res = await fetch(`${api}/api/user/me?t=${Date.now()}`, { headers });
-      if (res.ok) {
+      if (res.status === 200) {
         const data = await res.json();
-        if (data.ok) hydrateFromServerUser(authSession.tgUser, data.serverState);
-        return true;
+        if (data.ok === true && isVerifiedAuthPayload(data) &&
+            String(data.user.id) === String(session.tgUser.id) &&
+            data.sessionToken === session.sessionToken) return data;
       }
     } catch {}
-    return false;
+    return null;
   }
 
   let syncTimer = null;

@@ -3,7 +3,7 @@ const fs = require("fs");
 const path = require("path");
 
 const EMPTY_DB = {
-  users: {}, config: {}, loginTokens: {}, adminLoginTokens: {}, aiKeys: {},
+  users: {}, config: {}, loginTokens: {}, loginAttempts: {}, adminLoginTokens: {}, aiKeys: {},
   questionOverrides: {}, deletedQuestions: [], backups: [], reports: [],
   antiCheatEvents: [], duels: {}, adminIds: [], xpLogs: [], events: [],
   adViews: {}, broadcasts: [], groupGames: {}, dailyChallenges: {}, stories: []
@@ -15,6 +15,7 @@ const STORAGE_METADATA_TTL_MS = 1000;
 let storageMetadata = null;
 let cachedStaticConfig = null;
 let staticConfigExpiresAt = 0;
+let loginTokenQueue = Promise.resolve();
 
 function webAppBaseUrl() {
   const base = (process.env.WEBAPP_URL || "https://khusanovoffical.github.io/imtihonpro").replace(/\/+$/, "");
@@ -74,6 +75,67 @@ function signToken(payload) {
 function hashOneTimeCode(code) {
   if (!BOT_TOKEN) throw new Error("BOT_TOKEN is not configured");
   return crypto.createHmac("sha256", BOT_TOKEN).update(String(code)).digest("hex");
+}
+
+async function withLoginTokenLock(operation) {
+  let release;
+  const turn = new Promise((resolve) => { release = resolve; });
+  const previous = loginTokenQueue;
+  loginTokenQueue = previous.then(() => turn);
+  await previous;
+  try {
+    return await operation();
+  } finally {
+    release();
+  }
+}
+
+async function issueLoginCode(user) {
+  const telegramId = Number(user && user.id);
+  if (!Number.isSafeInteger(telegramId) || telegramId <= 0) throw new Error("Invalid Telegram user ID");
+  return withLoginTokenLock(async () => {
+    const database = await readDatabase();
+    database.loginTokens = database.loginTokens || {};
+    database.users = database.users || {};
+    const now = Date.now();
+    const retention = 24 * 60 * 60 * 1000;
+    for (const [key, record] of Object.entries(database.loginTokens)) {
+      if (!record || !record.code_hash || !Number.isFinite(Number(record.expires_at)) ||
+          Number(record.expires_at) < now - retention) delete database.loginTokens[key];
+    }
+
+    let code = "";
+    let codeHash = "";
+    for (let attempt = 0; attempt < 1000; attempt += 1) {
+      code = String(crypto.randomInt(10000, 100000));
+      codeHash = hashOneTimeCode(code);
+      if (!database.loginTokens[codeHash]) break;
+      code = "";
+    }
+    if (!code) throw new Error("Could not reserve a unique login code");
+
+    const id = String(telegramId);
+    const account = database.users[id] || { profile: {}, stats: { xp: 0 } };
+    account.profile = account.profile || {};
+    const telegramUser = {
+      id: telegramId,
+      first_name: String(user.first_name || account.profile.name || "O'quvchi"),
+      last_name: String(user.last_name || ""),
+      username: String(user.username || account.profile.username || "")
+    };
+    account.telegramUser = telegramUser;
+    database.users[id] = account;
+    database.loginTokens[codeHash] = {
+      code_hash: codeHash,
+      telegram_id: id,
+      created_at: new Date(now).toISOString(),
+      expires_at: now + 10 * 60 * 1000,
+      used: false,
+      attempts: 0
+    };
+    await writeDatabase(database);
+    return code;
+  });
 }
 
 function verifyToken(token) {
@@ -175,6 +237,7 @@ async function readDatabase() {
     users: saved.users || {},
     config: saved.config || {},
     loginTokens: saved.loginTokens || {},
+    loginAttempts: saved.loginAttempts || {},
     adminLoginTokens: saved.adminLoginTokens || {},
     aiKeys: saved.aiKeys || {},
     questionOverrides: saved.questionOverrides || {},
@@ -252,6 +315,6 @@ function staticConfig() {
 
 module.exports = {
   EMPTY_DB, sendJson, getBody, verifyTelegramInitData, signToken, verifyToken,
-  hashOneTimeCode, bearerToken, isAdminId, authenticateRequest, telegram, readDatabase,
+  hashOneTimeCode, withLoginTokenLock, issueLoginCode, bearerToken, isAdminId, authenticateRequest, telegram, readDatabase,
   writeDatabase, uploadDocument, downloadFile, requireAdmin, staticConfig, webAppBaseUrl
 };

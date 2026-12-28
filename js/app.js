@@ -516,11 +516,16 @@
       const error = form.querySelector(".login-code-error");
       form.dataset.submitting = "true";
       const result = await loginWithCode(code);
-      if (error) {
-        error.textContent = result.ok ? "" : result.error;
-        error.classList.toggle("hidden", result.ok);
+      if (result.ok) {
+        form.classList.remove("auth-code-shake");
+        if (error) {
+          error.textContent = "";
+          error.classList.add("hidden");
+        }
+        form.querySelectorAll("[data-auth-digit]").forEach((input) => { input.value = ""; });
+      } else {
+        showLoginCodeFailure(form);
       }
-      if (result.ok) form.querySelectorAll("[data-auth-digit]").forEach((input) => { input.value = ""; });
       form.dataset.submitting = "false";
     });
 
@@ -855,6 +860,24 @@
     return result;
   }
 
+  function showLoginCodeFailure(form) {
+    const target = form || Array.from(document.querySelectorAll("[data-auth-code-form]"))
+      .find((candidate) => candidate.offsetParent !== null) ||
+      document.querySelector("[data-auth-code-form]");
+    if (!target) return;
+    target.querySelectorAll("[data-auth-digit]").forEach((input) => { input.value = ""; });
+    const error = target.querySelector(".login-code-error");
+    if (error) {
+      error.textContent = "Kod noto'g'ri yoki muddati tugagan. @imtihonproXbot dan yangi kod oling.";
+      error.classList.remove("hidden");
+    }
+    target.classList.remove("auth-code-shake");
+    void target.offsetWidth;
+    target.classList.add("auth-code-shake");
+    setTimeout(() => target.classList.remove("auth-code-shake"), 450);
+    target.querySelector("[data-auth-digit]")?.focus();
+  }
+
   function setAuthCode(form, code) {
     const digits = Array.from(form.querySelectorAll("[data-auth-digit]"));
     digits.forEach((input) => { input.value = ""; });
@@ -934,7 +957,8 @@
         return;
       }
       navigate("home", { replace: true });
-      if (authRes.reason === "verify_failed") toast(I18N.t("tg_gate_err"));
+      if (authRes.reason === "code_failed") showLoginCodeFailure();
+      else if (authRes.reason === "verify_failed") toast(I18N.t("tg_gate_err"));
       return;
     }
 

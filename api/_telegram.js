@@ -1,5 +1,5 @@
 const crypto = require("crypto");
-const { sendJson, getBody, isAdminId, hashOneTimeCode, telegram, readDatabase, writeDatabase, webAppBaseUrl } = require("./_lib");
+const { sendJson, getBody, isAdminId, hashOneTimeCode, issueLoginCode, telegram, readDatabase, writeDatabase, webAppBaseUrl } = require("./_lib");
 const { createBackup } = require("./_backup");
 const { processQueue: processBroadcastQueue } = require("./_broadcast");
 const botFeatures = require("./_bot-features");
@@ -46,18 +46,7 @@ function acknowledgeWebhook(res, value = { ok: true }) {
 }
 
 async function sendLoginOptions(chatId, user) {
-  const database = await readDatabase();
-  database.loginTokens = database.loginTokens || {};
-  const now = Date.now();
-  for (const [key, value] of Object.entries(database.loginTokens)) {
-    if (!value || value.expiresAt < now) delete database.loginTokens[key];
-  }
-  let loginCode;
-  do {
-    loginCode = String(crypto.randomInt(10000, 100000));
-  } while (database.loginTokens[hashOneTimeCode(loginCode)]);
-  database.loginTokens[hashOneTimeCode(loginCode)] = { user, expiresAt: now + 10 * 60 * 1000 };
-  await writeDatabase(database);
+  const loginCode = await issueLoginCode(user);
   const message =
     "🔐 <b>ImtihonPro hisobingizga kirish</b>\n\n" +
     `Sizning bir martalik kodingiz: <code>${loginCode}</code>\n` +
